@@ -59,15 +59,16 @@ export function kickoffText(stdin) {
     throw new Refusal('the kickoff is not UTF-8 text')
   }
   if (text === '') throw new Refusal('the kickoff is empty')
-  if (HIDDEN.test(text.replace(/[\n\t]/g, ''))) throw new Refusal('the kickoff holds a control or an invisible character')
+  // The two joiners are in emoji and in several scripts' ordinary words.
+  if (HIDDEN.test(text.replace(/[\n\t\u200c\u200d]/g, ''))) throw new Refusal('the kickoff holds a control or an invisible character')
   return text
 }
 
 /** What a new member is told: who it is, then its kickoff. */
-export function prompt({ title, name, lead, agent, coordinator }, kickoff) {
+export function prompt({ title, name, lead, by, agent, coordinator }, kickoff) {
   const head = [
-    `You are "${name}", ${coordinator ? 'a coordinator' : 'a member'} of the team "${title}", in an agentloft room. "${lead}" leads it and hired you.`,
-    `Talk to the others with aloft room (your room skill has the commands): aloft room send ${lead} "<text>".`,
+    `You are "${name}", ${coordinator ? 'a coordinator' : 'a member'} of the team "${title}", in an agentloft room. "${lead}" leads it${by === lead ? ' and hired you' : `; "${by}" hired you`}.`,
+    `Talk to the others with aloft room (your room skill has the commands): aloft room send ${by} "<text>".`,
   ]
   if (agent === 'claude') head.push('First run: aloft team session "$CLAUDE_CODE_SESSION_ID" (it records your session for the team).')
   const text = `${head.join('\n')}\nYour kickoff:\n\n${kickoff}`

@@ -37,7 +37,10 @@ export function world() {
       w.agents.push({ terminal, agent, isolated: false, status: 'waiting' })
       return terminal
     },
-    send: async (terminal, text) => `send-${w.typed.push({ terminal, text })}`,
+    send: async (terminal, text) => {
+      if (w.failSend) throw new Error('the backend was stopped')
+      return `send-${w.typed.push({ terminal, text })}`
+    },
     outcome: async () => w.outcome,
     tell: async (_id, name, text) => (w.told.push([name, text]), w.deliver),
     end: async (id) => Object.assign(room(id), { ended: true, members: [] }),
@@ -58,7 +61,12 @@ export function world() {
     },
     write: async (path, text) => {
       if (w.failWrite?.(path)) throw new Error('no space left')
-      if (w.files.has(path)) throw new Error('exists')
+      // As a Mac's disk and the daemon's fence: names differ by more than case, a file is no folder, some names are never written.
+      const low = path.toLowerCase()
+      for (const p of [...w.files.keys()].map((k) => k.toLowerCase())) {
+        if (p === low || low.startsWith(`${p}/`) || p.startsWith(`${low}/`)) throw new Error('exists')
+      }
+      if (/\/\.(git|claude)(\/|$)/.test(low)) throw new Error('denied')
       w.files.set(path, text)
     },
     teams: {

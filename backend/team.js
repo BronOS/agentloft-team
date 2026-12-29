@@ -13,11 +13,12 @@ const KICKOFF_CHECK_MS = 2000
 export const USAGE = [
   'aloft team start "<title>" [--as <name>]          make a team; then run the join command it prints',
   'aloft --stdin team hire <name> --agent <id> [--model <id>] [--effort <id>] [--coordinator] < kickoff.md',
+  'aloft team kickoff <name>                         send a kickoff again that never arrived (--stdin: another text)',
   'aloft team list [--json]                          the members, past ones too',
   'aloft team session <id>                           record your own session id',
   'aloft team mark "<label>"                         a point on the timeline',
   'aloft team star <name> "<reason>"                 the person’s star for a member',
-  'aloft team export                                 write the export, also after the room has ended',
+  'aloft team export                                 write the export, also after the room has ended (the person may, in a shell of their own)',
   'aloft team end [--no-export]                      export, then end the room',
 ].join('\n')
 
@@ -47,7 +48,12 @@ export async function run(host, call) {
 function work(host, { argv, stdin, from, signal }) {
   const [sub, ...rest] = argv
   if (sub === undefined || sub === 'help' || sub === '--help') return { stdout: `${USAGE}\n`, code: sub === undefined ? 1 : 0 }
-  if (from?.guest || from?.principal?.kind !== 'agent' || !from.project) {
+  const kind = from?.principal?.kind
+  // The lead's tab may be gone: the person can still have the export.
+  if (sub === 'export' && !from?.guest && from?.project && (kind === 'localShell' || kind === 'owner')) {
+    return exported(host, { project: from.project }, parse(rest), signal)
+  }
+  if (from?.guest || kind !== 'agent' || !from.project) {
     throw new Refusal('aloft team is for an agent in one of your tabs: ask one to run it')
   }
   const me = { terminal: from.principal.terminal, project: from.project }
@@ -56,6 +62,8 @@ function work(host, { argv, stdin, from, signal }) {
       return start(host, me, parse(rest, ['as']))
     case 'hire':
       return hire(host, me, parse(rest, ['agent', 'model', 'effort'], ['coordinator']), stdin)
+    case 'kickoff':
+      return resend(host, me, parse(rest), stdin)
     case 'list':
       return list(host, me, parse(rest, [], ['json']))
     case 'session':
@@ -106,6 +114,8 @@ function seen(team, room, now) {
     if (known?.terminal === m.terminal && known.gone === undefined) continue
     if (known) delete known.gone
     team.members[m.name] = { ...known, terminal: m.terminal, coordinator: m.coordinator, at: known?.at ?? now, sessions: known?.sessions ?? [] }
+    // In the room and not in the record: its hire was cut off in between.
+    if (!known) team.members[m.name].kickoff = 'not sent'
     changed = true
   }
   for (const [name, m] of Object.entries(team.members)) {
@@ -167,40 +177,73 @@ async function hire(host, me, { words, opts }, stdin) {
   const { team, name: by } = await leading(host, me)
   if (team.members[name]) throw new Refusal(`this team has had a member named ${oneLine(name)}: a name stays one member’s, so pick another`)
   const kickoff = kickoffText(stdin)
-  const text = prompt({ title: team.title, name, lead: by, agent: opts.agent, coordinator: !!opts.coordinator }, kickoff)
+  const text = prompt({ title: team.title, name, lead: team.leadName, by, agent: opts.agent, coordinator: !!opts.coordinator }, kickoff)
   const kinds = await host.kinds()
   const kind = kinds.find((k) => k.id === opts.agent)
   if (!kind) throw new Refusal(`no agent named ${oneLine(opts.agent)} (there are: ${kinds.map((k) => k.id).join(', ')})`)
   if (kind.state !== 'ready') throw new Refusal(`${kind.label} cannot start now (${kind.state}${kind.note ? `: ${kind.note}` : ''})`)
   const how = { agent: opts.agent, name, coordinator: !!opts.coordinator, model: opts.model, effort: opts.effort }
-  const terminal = await host.hire(team.room, how)
-  const send = await host.send(terminal, text)
-  const { name: _, ...rest } = how
-  const member = { terminal, ...rest, at: host.now(), sessions: [], send, kickoff: 'waiting' }
-  team.members[name] = member
+  // Each step is kept before the next: whatever stops this halfway, `kickoff` can send what was not sent.
   await host.kickoffs.save(team.room, name, kickoff)
+  const terminal = await host.hire(team.room, how)
+  const { name: _, ...rest } = how
+  team.members[name] = { terminal, ...rest, by, at: host.now(), sessions: [], kickoff: 'not sent' }
+  await host.teams.save(team)
+  return deliver(host, team, name, text, `hired ${name} (${kind.label}) in tab #${terminal}`)
+}
+
+/** Types a member's prompt into its tab, and keeps what became of it. */
+async function deliver(host, team, name, text, done) {
+  const member = team.members[name]
+  const send = await host.send(member.terminal, text)
+  Object.assign(member, { send, kickoff: 'waiting' })
   await host.teams.save(team)
   const outcome = await host.outcome(send, KICKOFF_CHECK_MS)
   if (outcome) {
     member.kickoff = said(outcome)
     await host.teams.save(team)
     if (outcome.outcome !== 'delivered') {
-      return { stdout: `${name} is in tab #${terminal}, but its kickoff was ${member.kickoff}: it was told nothing\n`, code: 1 }
+      return { stdout: `${name} is in tab #${member.terminal}, but its kickoff was ${member.kickoff}: it was told nothing (aloft team kickoff ${name} sends it again)\n`, code: 1 }
     }
   }
-  return ok(`hired ${name} (${kind.label}) in tab #${terminal}${outcome ? '' : '; its kickoff is typed when it is ready'}`)
+  return ok(`${done}${outcome ? '' : '; its kickoff is typed when it is ready'}`)
+}
+
+/** A kickoff that never arrived, again: a restart of agentloft forgets the texts that waited, and says nothing of them. */
+async function resend(host, me, { words }, stdin) {
+  const [name, ...extra] = words
+  if (!name) throw new Refusal('name the member whose kickoff to send again')
+  none(extra)
+  const { room, team, name: by } = await leading(host, me)
+  const member = team.members[name]
+  if (!member || !room.members.some((m) => m.name === name)) throw new Refusal(`no member named ${oneLine(name)} is in the team now`)
+  if (member.lead) throw new Refusal('the lead has no kickoff')
+  if (member.kickoff === 'delivered') throw new Refusal(`${name} has its kickoff: tell it more with aloft room send`)
+  const agent = (await host.agents(me.project)).find((a) => a.terminal === member.terminal)
+  if (agent?.queued > 0) throw new Refusal(`a text still waits to be typed into ${name}’s tab: its kickoff may come yet`)
+  const kickoff = stdin ? kickoffText(stdin) : (await host.kickoffs.of(team.room))[name]
+  if (!kickoff) throw new Refusal(`no kickoff is kept for ${name}: aloft --stdin team kickoff ${name} < kickoff.md`)
+  member.agent ??= agent?.agent
+  const text = prompt({ title: team.title, name, lead: team.leadName, by: member.by ?? by, agent: member.agent, coordinator: member.coordinator }, kickoff)
+  if (stdin) await host.kickoffs.save(team.room, name, kickoff)
+  return deliver(host, team, name, text, `sent ${name} its kickoff again`)
 }
 
 const said = (o) => `${o.outcome}${o.reason ? ` (${o.reason})` : ''}`
 
-/** A kickoff's outcome that came after `hire` had answered. */
+/** A kickoff's outcome that came after `hire` had answered. One that never arrives is told to the lead. */
 export function settled(host, outcome) {
   return host.alone(async () => {
     for (const team of await host.teams.all()) {
       const member = Object.values(team.members).find((m) => m.send === outcome.id)
       if (!member || member.kickoff !== 'waiting') continue
       member.kickoff = said(outcome)
-      return host.teams.save(team)
+      await host.teams.save(team)
+      // A closed tab the room tells by itself.
+      if (outcome.outcome === 'delivered' || outcome.reason === 'closed') return
+      const name = Object.keys(team.members).find((n) => team.members[n] === member)
+      await host.tell(team.room, team.leadName, `The kickoff of ${name} was ${member.kickoff}: it was told nothing. aloft team kickoff ${name} sends it again.`)
+      return
     }
   })
 }
@@ -269,18 +312,23 @@ const kept = (dir) => `exported to ${dir}, in the export folder`
 
 async function exported(host, me, { words }, signal) {
   none(words)
-  const team = await ofLead(host, me)
+  const { team, ended } = await toExport(host, me)
+  if (ended && !team.ended && !team.seenEnded) {
+    team.seenEnded = host.now()
+    await host.teams.save(team)
+  }
   return ok(kept(await writeExport(host, team, await host.kickoffs.of(team.room), signal)))
 }
 
-/** The team to export: the one the caller coordinates, or the last one it led, whose room has ended. */
-async function ofLead(host, me) {
+/** The team to export: the one the caller coordinates, or the last one it led, whose room has ended; for the person, the last. */
+async function toExport(host, me) {
   const rooms = await host.rooms(me.project)
-  if (rooms.some((r) => !r.ended && r.members.some((m) => m.terminal === me.terminal))) return (await leading(host, me)).team
-  const past = (await host.teams.all()).filter((t) => t.lead === me.terminal && rooms.some((r) => r.id === t.room && r.ended))
+  if (rooms.some((r) => !r.ended && r.members.some((m) => m.terminal === me.terminal))) return { team: (await leading(host, me)).team }
+  const person = me.terminal === undefined
+  const past = (await host.teams.all()).filter((t) => rooms.some((r) => r.id === t.room && (person || (r.ended && t.lead === me.terminal))))
   const team = past.sort((a, b) => b.started - a.started)[0]
-  if (!team) throw new Refusal('you lead no team that can be exported')
-  return team
+  if (!team) throw new Refusal(person ? 'no team in this project can be exported' : 'you lead no team that can be exported')
+  return { team, ended: rooms.find((r) => r.id === team.room).ended }
 }
 
 async function end(host, me, { words, opts }, signal) {

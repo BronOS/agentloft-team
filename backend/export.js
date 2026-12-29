@@ -35,14 +35,24 @@ export async function writeExport(host, team, kickoffs, signal) {
     stop()
     await host.write(path, text)
   }
+  // A room holds names a disk may not: `Plan.md` beside `plan.md`, `a` beside `a/b`, `.git/x`. Such a document goes under
+  // a plain name, and `team.json` says which it was. Any other trouble meets the second write too, and stops the export.
+  const renamed = {}
   for (const { path } of await host.docs(team.room)) {
     stop()
-    await put(`${dir}/docs/${path}`, await host.doc(team.room, path))
+    const text = await host.doc(team.room, path)
+    try {
+      await put(`${dir}/docs/${path}`, text)
+    } catch {
+      const other = `docs-renamed/${Object.keys(renamed).length + 1}.txt`
+      await put(`${dir}/${other}`, text)
+      renamed[other] = path
+    }
   }
-  for (const [name, text] of Object.entries(kickoffs)) await put(`${dir}/kickoffs/${name}.md`, text)
+  for (const [name, text] of Object.entries(kickoffs)) if (team.members[name]) await put(`${dir}/kickoffs/${name}.md`, text)
   const log = await everything(host, team.room, stop)
   await put(`${dir}/log.jsonl`, log.map((m) => `${JSON.stringify({ ...m, at: new Date(m.at).toISOString() })}\n`).join(''))
-  await put(`${dir}/team.json`, `${JSON.stringify(record(team, host.now()), null, 2)}\n`)
+  await put(`${dir}/team.json`, `${JSON.stringify({ ...record(team, host.now()), renamedDocs: renamed }, null, 2)}\n`)
   return dir
 }
 
@@ -54,6 +64,8 @@ export function record(team, now) {
     title: team.title,
     started: iso(team.started),
     ended: iso(team.ended),
+    // Ended by the person: when the plugin first saw it, at an export.
+    seenEnded: iso(team.seenEnded),
     exported: iso(now),
     // In the order they came: the store sorts an object's keys.
     members: Object.entries(team.members).sort(([, a], [, b]) => a.at - b.at).map(([name, m]) => ({

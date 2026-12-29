@@ -17,7 +17,7 @@
       {
         "name": "team",
         "summary": "Run a team of agents in a room",
-        "usage": "aloft team start \"<title>\" | hire <name> --agent <id> < kickoff.md | list | session <id> | mark \"<label>\" | star <name> \"<reason>\" | export | end",
+        "usage": "aloft team start \"<title>\" | hire <name> --agent <id> < kickoff.md | kickoff <name> | list | session <id> | mark \"<label>\" | star <name> \"<reason>\" | export | end",
         "stdin": true
       }
     ],

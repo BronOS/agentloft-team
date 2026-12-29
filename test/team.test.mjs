@@ -189,3 +189,97 @@ test('the record of a deleted room goes at the next start', async () => {
   fine(await w.lead('start', 'Next'))
   assert.deepEqual([[...w.teams.values()].map((t) => t.title), w.kickoffs.size], [['Next'], 0])
 })
+
+test('a hire cut off before its kickoff was sent is mended, and a name is not lost to it', async () => {
+  const w = world()
+  await w.begin()
+  w.failSend = true
+  refused(await w.hire('dev-bob', 'Go.'), /stopped/)
+  assert.match((await w.lead('list')).stdout, /dev-bob .*kickoff not sent/)
+  w.failSend = false
+  fine(await w.lead('kickoff', 'dev-bob'))
+  assert.match(w.typed[0].text, /You are "dev-bob"[^]*Go\.$/)
+  assert.equal(w.team().members['dev-bob'].kickoff, 'delivered')
+  refused(await w.lead('kickoff', 'dev-bob'), /has its kickoff/)
+  refused(await w.lead('kickoff', 'lead'), /no kickoff/)
+  refused(await w.lead('kickoff', 'nobody'), /no member/)
+  refused(await w.as(w.tab('dev-bob'), ['kickoff', 'dev-bob']), /only a coordinator/)
+})
+
+test('a hire cut off before its record was kept shows as not sent, and nothing is typed twice', async () => {
+  const w = world()
+  await w.begin()
+  await w.host.kickoffs.save(w.team().room, 'dev-bob', 'Go.')
+  await w.host.hire(w.team().room, { name: 'dev-bob', coordinator: false, agent: 'claude' })
+  assert.match((await w.lead('list')).stdout, /dev-bob .*kickoff not sent/)
+  w.agents.at(-1).queued = 1
+  refused(await w.lead('kickoff', 'dev-bob'), /may come yet/)
+  w.agents.at(-1).queued = 0
+  fine(await w.lead('kickoff', 'dev-bob'))
+  assert.match(w.typed[0].text, /CLAUDE_CODE_SESSION_ID[^]*Go\.$/)
+})
+
+test('a kickoff a restart forgot is sent again, but not while it may still come', async () => {
+  const w = world()
+  await w.begin()
+  w.outcome = null
+  await w.hire('dev-bob', 'Go.')
+  w.agents.at(-1).queued = 1
+  refused(await w.lead('kickoff', 'dev-bob'), /may come yet/)
+  w.agents.at(-1).queued = 0
+  w.outcome = { outcome: 'delivered' }
+  fine(await w.as(1, ['kickoff', 'dev-bob'], { stdin: 'Go now.' }))
+  assert.match(w.typed.at(-1).text, /Go now\.$/)
+  assert.deepEqual(w.kickoffs.get(w.team().room), { 'dev-bob': 'Go now.' })
+})
+
+test('the lead is told of a kickoff dropped later, once, and not of a closed tab', async () => {
+  const w = world()
+  await w.begin()
+  w.outcome = null
+  await w.hire('one')
+  await w.hire('two')
+  for (const _ of [1, 2]) await settled(w.host, { id: 'send-1', outcome: 'dropped', reason: 'cleared' })
+  await settled(w.host, { id: 'send-2', outcome: 'dropped', reason: 'closed' })
+  assert.equal(w.told.length, 1)
+  assert.match(w.told[0].join(' '), /^lead The kickoff of one was dropped \(cleared\)/)
+})
+
+test('a member hired by another coordinator knows who leads and who to report to', async () => {
+  const w = world()
+  await w.begin()
+  await w.hire('second', 'Go.', '--coordinator')
+  fine(await w.as(w.tab('second'), ['hire', 'dev-bob', '--agent', 'claude'], { stdin: 'Go.' }))
+  assert.match(w.typed[1].text, /"lead" leads it; "second" hired you\.[^]*aloft room send second/)
+})
+
+test('documents a disk cannot hold under their names are exported all the same', async () => {
+  const w = world()
+  await w.begin()
+  w.docs = { 'shared/Plan.md': '1', 'shared/a': '2', 'shared/a/b': '3', 'shared/plan.md': '4', 'shared/.git/x': '5' }
+  fine(await w.lead('export'))
+  const team = [...w.files.keys()].find((p) => p.endsWith('team.json'))
+  const dir = team.slice(0, team.lastIndexOf('/'))
+  const { renamedDocs } = JSON.parse(w.files.get(team))
+  assert.deepEqual(renamedDocs, { 'docs-renamed/1.txt': 'shared/a/b', 'docs-renamed/2.txt': 'shared/plan.md', 'docs-renamed/3.txt': 'shared/.git/x' })
+  assert.deepEqual(Object.keys(renamedDocs).map((p) => w.files.get(`${dir}/${p}`)), ['3', '4', '5'])
+})
+
+test('the person exports from their own shell, also when the lead’s tab is gone', async () => {
+  const w = world()
+  const shell = { from: { principal: { kind: 'localShell' }, project: 'p' } }
+  refused(await w.as(0, ['export'], shell), /no team in this project/)
+  await w.begin()
+  await w.host.end(w.rooms[0].id)
+  fine(await w.as(0, ['export'], shell))
+  const file = [...w.files.keys()].find((p) => p.endsWith('team.json'))
+  assert.ok(JSON.parse(w.files.get(file)).seenEnded)
+  refused(await w.as(0, ['export'], { from: { ...shell.from, guest: 'read' } }), /for an agent/)
+  refused(await w.as(0, ['end'], shell), /for an agent/)
+})
+
+test('a joined emoji is no hidden character', async () => {
+  const w = world()
+  await w.begin()
+  fine(await w.hire('a', 'Hi \u{1f469}\u200d\u{1f4bb}.'))
+})

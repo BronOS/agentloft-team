@@ -24,11 +24,12 @@ Also gone: the layout setting, and guests (a guest sees no room).
 |---|---|---|
 | `aloft team start "<title>" [--as <name>]` | an agent in no room | makes the room, prints the `aloft room join …` that makes the caller its coordinator (`lead` by default) |
 | `aloft --stdin team hire <name> --agent <id> [--model m] [--effort e] [--coordinator] < kickoff.md` | coordinator | opens the agent as a member and gives it the kickoff as its prompt |
+| `aloft team kickoff <name>` | coordinator | sends a kickoff again that never arrived, after a restart for example |
 | `aloft team list [--json]` | member | the members, past ones too: agent, model, effort, status, unread, session |
 | `aloft team session <id>` | member | records the caller's own session id |
 | `aloft team mark "<label>"` | coordinator | a point on the timeline |
 | `aloft team star <name> "<reason>"` | coordinator | records the person's star and tells the member |
-| `aloft team export` | the lead, also after the end | writes the export |
+| `aloft team export` | a coordinator; the lead after the end; the person in their own shell | writes the export |
 | `aloft team end [--no-export]` | coordinator | exports, then ends the room; a failed export ends nothing |
 | `aloft team fire <name>` | coordinator | takes the member out and closes its tab. **Waits for core** |
 
@@ -43,7 +44,8 @@ Also gone: the layout setting, and guests (a guest sees no room).
 
 ## The export
 
-`<folder>/<team>-<yyyymmdd-hhmm>/`: `docs/`, `kickoffs/`, `log.jsonl`, and `team.json` (members, sessions, marks, stars).
+`<folder>/<team>-<yyyymmdd-hhmm>/`: `docs/`, `kickoffs/`, `log.jsonl`, and `team.json` (members, sessions, marks, stars). A document
+whose name the disk cannot hold goes into `docs-renamed/`, and `team.json` says which it was.
 The folder is a setting; saving it is the person's grant (ADR 0027), so an agent cannot choose where files go.
 A room can be read after it ends, so the person can end it from its pane, with "close the tabs opened for it" ticked,
 and the lead exports afterwards. That is how a team's tabs get closed until core has `fire`.
