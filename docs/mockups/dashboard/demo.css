@@ -1,0 +1,10 @@
+html, body { height: auto; }
+body { overflow: auto; margin: 0; padding: 20px; box-sizing: border-box; }
+.demo-head h1 { margin: 0; font-size: 20px; }
+.demo-head p { margin: 4px 0 14px; color: var(--al-fg-muted); }
+.demo-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
+.demo-bar .gap { width: 10px; }
+.demo-bar input { width: 4em; }
+.demo-bar [aria-pressed='true'] { border-color: var(--al-accent); color: var(--al-accent); }
+.stage { box-sizing: content-box; width: 1100px; height: 260px; max-width: 100%; min-width: 420px; min-height: 120px; overflow: hidden; resize: both; border: 1px solid var(--al-border-strong); background: var(--al-bg); }
+.said { min-height: 1.4em; color: var(--al-fg-muted); }

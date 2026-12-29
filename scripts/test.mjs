@@ -3,7 +3,7 @@
 //
 //   node scripts/test.mjs            node, deno, lint and types
 //   node scripts/test.mjs node       one of them; also `deno`, `lint`, `types`
-//   node scripts/test.mjs e2e …      the spec in e2e/, against a test daemon; what follows goes to Playwright
+//   node scripts/test.mjs e2e …      the specs in e2e/, against a test daemon; what follows goes to Playwright
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -45,7 +45,8 @@ const suites = {
     needs(deno, 'run scripts/fetch-deno')
     run(deno, 'lint', 'backend', 'deno-test')
     needs(join(modules, 'oxlint'), 'run pnpm install')
-    run(process.execPath, join(modules, 'oxlint/bin/oxlint'), '--deny-warnings', 'e2e', 'testkit', 'scripts')
+    // `[...el.children]` is a copy on purpose: the list changes as its elements go.
+    run(process.execPath, join(modules, 'oxlint/bin/oxlint'), '--deny-warnings', '--allow=unicorn/no-useless-spread', 'e2e', 'testkit', 'scripts', 'test', 'views')
   },
   types: () => {
     needs(join(modules, 'typescript'), 'run pnpm install')

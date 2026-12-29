@@ -3,8 +3,8 @@
 Status: approved by Oleg on 2026-12-29. Built.
 
 Team (`bronos.team`) runs a team of agents in one agentloft room. It is a tool and not a flow: the flow stays in the
-skills `team-lead` and `team-member`. It is a plugin of its own, not shipped with the app, and has only `aloft team`:
-no panel, page or settings but the export folder.
+skills `team-lead` and `team-member`. It is a plugin of its own, not shipped with the app, and has `aloft team`, the Team
+dashboard to watch a team with, and one setting, the export folder.
 
 ## What core already does
 
@@ -12,7 +12,8 @@ Messages, documents and who may read them, pause, removing a member, ending a ro
 (agentloft ADR 0044, `docs/design/016-rooms/design.md`). Where a new member's tab opens is Settings › Rooms.
 
 Dropped from the cc-cockpit plugin (agreed by Oleg, 2026-12-29):
-- the panel: the room's pane has the members, messages and documents;
+- the panel with the members, messages and documents: the room's pane has them (the dashboard, its second panel, came back:
+  below);
 - `ask` and its answers: none was asked in the eight real runs, and the flow forbids it;
 - live cost, context and working time: cost is worked out after the run from the members' sessions, with `plan-cost`.
 
@@ -50,9 +51,47 @@ The folder is a setting; saving it is the person's grant (ADR 0027), so an agent
 A room can be read after it ends, so the person can end it from its pane, with "close the tabs opened for it" ticked,
 and the lead exports afterwards. `fire` closes one at a time.
 
+## The Team dashboard
+
+A panel to look at, ported from the cc-cockpit plugin with its five views (Air traffic, Metro map, Starship, Aquarium, Greenhouse) and
+their look. It shows the team and changes nothing in it: no record is written, but for the choice of view (`dashboard/view`).
+
+- **Opening it:** the command “Show Team dashboard” in the palette. agentloft puts a panel up by itself only for the plugins that are on
+  from the start, so the person opens this one once; then it stays where it is.
+- **Which teams:** those of the panel's own project, since a view belongs to one. The newest open one, or the one picked in the panel.
+- **A state** is agentloft's own, with its own word, and always a shape and a word as well as a colour:
+
+  | agentloft | on the page | shape |
+  |---|---|---|
+  | `busy` | working | filled ▶ |
+  | `waiting` | waiting | ring, outlined plate |
+  | `needsYou` | needs you | square !, filled plate |
+  | `starting` | starting | dashed ring with … |
+  | `exited` | exited | ✕ |
+  | gone from the room | left, for 1.7 s | ✕, name struck out |
+  | anything else | unknown | ? |
+
+  An ended team's crew is drawn idle.
+- **What goes to the page** (`backend/dashboard.js`; the messages are in the head of `views/dashboard/shell.js`): the members by hire,
+  their state, model, effort and count of stars, and who sent whom a message. Never what a message or a star's reason says.
+- **When it works:** while a page is seen. Then the project's agents are watched and, since agentloft tells a plugin nothing of its rooms by
+  itself, the rooms are asked once a second while a team is open. A page is told at most once a second, and only what changed. With no
+  page seen there is no watch and no timer, so the plugin stops as before.
+- **The snapshot is the truth:** all that lasts is drawn from the newest push, and an event (an envelope, a pop) only decorates it. So a page
+  seen again starts from what is, and replays nothing. Nothing moves with less motion asked for, nor in a page that is hidden.
+- **A click on a member** shows its tab, in the window of the click.
+
+Not as in cc-cockpit: no cost, no questions (there is no `ask`), no guests, no line to a member that holds messages back, no mark on the member
+whose tab is on show (a plugin is not told which tab that is). A plant in the Greenhouse grows with the time in the team, for a plugin does
+not know how long an agent worked. An ended team shows its time only when its end was noted: agentloft does not say when a room ended.
+
+`docs/mockups/dashboard/index.html` is the page and the backend's part with a made-up team, in one file; `node
+docs/mockups/dashboard/build.mjs` writes it again after a change.
+
 ## Rights
 
-`rooms`, `agents.read`, `agents.open`, `agents.send`, and writing to the export folder.
+`rooms`, `agents.read`, `agents.open`, `agents.send`, and writing to the export folder. `terminals.read` is for the dashboard's click alone:
+`terminals.reveal` needs it, and no narrower right does it.
 
 ## What it needed from core
 

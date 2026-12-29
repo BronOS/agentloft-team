@@ -1,56 +1,26 @@
 // The whole of a small run against a real daemon, with stand-in agents: a lead makes a team in its own tab, joins,
 // hires, marks, gives a star, and exports into the folder the person chose. No real agent runs.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLUGIN } from '../testkit/agentloft.mjs'
-import {
-  expect, freshProject, installAgentPlugins, linkAndApprove, openQa, pluginDaemon, standInLog, standInSessions, sync, test, typeLine,
-  untilStatus, type Client, type Daemon, type PluginId, type ProjectId, type TerminalId,
-} from './agentloft.ts'
+import { expect, standInLog, standInSessions, sync, test, type Client, type Daemon, type ProjectId, type TerminalId } from './agentloft.ts'
+import { running, TEAM } from './run.ts'
 
-const TEAM = 'bronos.team' as PluginId
+let r: Awaited<ReturnType<typeof running>>
 let daemon: Daemon
 let owner: Client
 let project: ProjectId
 let lead: TerminalId
-let runs = 0
 
 test.beforeEach(async () => {
-  daemon = await pluginDaemon()
-  owner = await daemon.trusted()
-  project = (await freshProject(daemon, owner, 'harbor', 0)).project
-  await installAgentPlugins(daemon, [project])
-  await linkAndApprove(daemon, PLUGIN, [project])
-  lead = await openQa(owner, project, 'lead')
-  await untilStatus(owner, lead, 'waiting')
+  r = await running()
+  ;({ daemon, owner, project, lead } = r)
 })
 test.afterEach(() => daemon?.stop())
 
-/** Runs a command as the agent in `terminal`, in its own tab; answers what it printed and its exit code. */
-async function as(terminal: TerminalId, command: string): Promise<{ out: string; code: number }> {
-  const file = join(daemon.home, `out-${++runs}`)
-  await untilStatus(owner, terminal, 'waiting')
-  await typeLine(owner, terminal, `run { ${command}; } > ${file} 2>&1; echo $? > ${file}.code`)
-  await expect.poll(() => existsSync(`${file}.code`) && readFileSync(`${file}.code`, 'utf8').trim() !== '', { timeout: 35_000 }).toBe(true)
-  await untilStatus(owner, terminal, 'waiting')
-  return { out: readFileSync(file, 'utf8'), code: Number(readFileSync(`${file}.code`, 'utf8')) }
-}
-
-async function begin() {
-  const made = await as(lead, 'aloft team start "Webhook retries"')
-  expect(made.code, made.out).toBe(0)
-  const joined = await as(lead, /aloft room join \S+/.exec(made.out)![0])
-  expect(joined.code, joined.out).toBe(0)
-}
-
-async function hire(name: string, kickoff: string, more = '') {
-  const file = join(daemon.home, `${name}.md`)
-  writeFileSync(file, kickoff)
-  const hired = await as(lead, `aloft --stdin team hire ${name} --agent qa ${more} < ${file}`)
-  expect(hired.code, hired.out).toBe(0)
-  return (await sync(owner)).rooms[0]!.members.find((m) => m.name === name)!.terminal
-}
+const as = (terminal: TerminalId, command: string) => r.as(terminal, command)
+const begin = () => r.begin()
+const hire = (name: string, kickoff: string, more = '') => r.hire(name, kickoff, more)
 
 test('a lead hires, the member gets its kickoff and nobody else, and the run is exported and ended', async () => {
   const exports = join(daemon.home, 'exports')
@@ -101,7 +71,7 @@ test('a room the person ended, after a restart of the daemon, is still exported 
   await hire('dev-bob', 'Wait.')
   await as(lead, 'aloft team mark "half way"')
   await daemon.restart()
-  owner = await daemon.trusted()
+  owner = r.owner = await daemon.trusted()
   const listed = await as(lead, 'aloft team list')
   expect(listed.out).toContain('Webhook retries (paused')
   expect(listed.out).toContain('dev-bob')

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-scheme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Team dashboard: demo</title>
+    <style>
+      /*STYLES*/
+    </style>
+  </head>
+  <body>
+    <header class="demo-head">
+      <h1>Team dashboard</h1>
+      <p>The plugin’s own page and backend with a made-up team. Click a member to “show its tab”.</p>
+    </header>
+    <div class="demo-bar" role="toolbar" aria-label="The made-up team">
+      <button type="button" data-do="play" aria-pressed="true">Play by itself</button>
+      <span class="gap"></span>
+      <button type="button" data-do="hire">Hire</button>
+      <button type="button" data-do="message">Message</button>
+      <button type="button" data-do="all">Message to all</button>
+      <button type="button" data-do="needs">Needs you</button>
+      <button type="button" data-do="answer">Answer it</button>
+      <button type="button" data-do="star">Star</button>
+      <button type="button" data-do="exit">Exit</button>
+      <button type="button" data-do="fire">Fire</button>
+      <button type="button" data-do="pause">Pause or resume</button>
+      <button type="button" data-do="end">End</button>
+      <button type="button" data-do="again">Start again</button>
+      <span class="gap"></span>
+      <label>Members <input type="number" id="count" min="0" max="10" value="5" /></label>
+      <button type="button" data-do="hide" aria-pressed="false">Hide the panel</button>
+      <button type="button" data-do="scheme">Light or dark</button>
+    </div>
+    <!-- Drag its corner: the panel in agentloft is resized too. -->
+    <div class="stage"><main id="root"></main></div>
+    <p class="said" role="status"></p>
+    <script type="module">
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>

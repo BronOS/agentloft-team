@@ -1,9 +1,10 @@
 // Team: the `aloft team` command, with which one of the person's agents runs a team in a room. Core keeps the room, its
 // messages and documents; this plugin hires, keeps who was hired, the timeline and the stars, and writes the export.
-// The work is in `team.js`; this file gives it `ctx`.
+// The work is in `team.js`, and in `dashboard.js` for the Team dashboard; this file gives them `ctx`.
 
-import { definePlugin } from 'agentloft:plugin'
-import type { Ctx, Json, ProjectId, RoomId, SendHandle, SendOutcome, TerminalId } from 'agentloft:plugin'
+import { AgentloftError, definePlugin } from 'agentloft:plugin'
+import type { AgentInfo, ClientId, Ctx, Json, ProjectId, RoomId, SendHandle, SendOutcome, TerminalId, ViewInstance } from 'agentloft:plugin'
+import { dashboard } from './dashboard.js'
 import { run, settled } from './team.js'
 
 const EXPORT = { root: { setting: 'exportDir' } } as const
@@ -13,7 +14,7 @@ const KEPT_SENDS = 50
 type Team = { room: RoomId }
 
 export default definePlugin({
-  activate(ctx: Ctx) {
+  async activate(ctx: Ctx) {
     const store = ctx.storage.app
     const keys = async (prefix: string) => {
       const all: string[] = []
@@ -80,10 +81,12 @@ export default definePlugin({
         all: async () => (await Promise.all((await keys('team/')).map(value))).filter((t) => t !== undefined),
         save: async (team: Team) => {
           await store.set(`team/${team.room}`, team as unknown as Json)
+          dash.changed()
         },
         forget: async (room: RoomId) => {
           for (const key of await keys(`kickoff/${room}/`)) await store.delete(key)
           await store.delete(`team/${room}`)
+          dash.changed()
         },
       },
       kickoffs: {
@@ -96,9 +99,33 @@ export default definePlugin({
         },
       },
     }
+    const dash = dashboard({
+      now: () => Date.now(),
+      after: (ms: number, work: () => void) => {
+        const timer = setTimeout(work, ms)
+        return () => clearTimeout(timer)
+      },
+      teams: host.teams.all,
+      rooms: host.rooms,
+      log: (room: RoomId, after?: number) => ctx.rooms.log(room, after === undefined ? {} : { after }),
+      watchAgents: async (project: ProjectId, handler: (agents: readonly AgentInfo[]) => void) => {
+        const watch = await ctx.agents.watch(handler, { project })
+        return () => watch.dispose()
+      },
+      reveal: (terminal: TerminalId, client: ClientId) => ctx.terminals.reveal(terminal, { client }),
+      pick: { get: () => value('dashboard/view'), set: (key: string) => store.set('dashboard/view', key) },
+      refusal: (text: string) => new AgentloftError('refused', text),
+      warn: (text: string) => ctx.log.warn(text),
+    })
     const noted = (outcome: SendOutcome) => settled(host, outcome).catch((e: unknown) => ctx.log.warn(`keeping a kickoff's outcome: ${e}`))
     // One sent before this backend was started again.
     ctx.agents.onSendOutcome((outcome) => void noted(outcome))
     ctx.commands.register('team', (call) => run(host, call))
+    ctx.views.onMessage('dashboard', (message: Json, page: ViewInstance) => dash.message(message, page))
+    ctx.actions.on('show', async (_target, from) => {
+      if (from.principal.kind !== 'owner' || from.guest !== undefined || !from.project) return
+      await ctx.views.open({ view: 'dashboard', host: 'zone', key: 'dashboard', project: from.project, focus: 'take' })
+    })
+    await ctx.views.watch('dashboard', dash.pages)
   },
 })

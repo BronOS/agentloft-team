@@ -6,11 +6,11 @@
   "sdk": "^1.0",
   "scope": "app",
   "main": "backend/main.ts",
-  "description": "Lets one of your agents run a team of agents in a room: hire members from a kickoff, keep a timeline, and export the whole run to a folder you choose.",
+  "description": "Lets one of your agents run a team of agents in a room: hire members from a kickoff, keep a timeline, and export the whole run to a folder you choose. The Team dashboard shows the team at work.",
   "author": "BronOS",
   "capabilities": {
     "files": [{ "root": "$setting:exportDir", "access": "write" }],
-    "protocol": ["agents.read", "agents.open", "agents.send", "rooms"]
+    "protocol": ["agents.read", "agents.open", "agents.send", "rooms", "terminals.read"]
   },
   "contributes": {
     "commands": [
@@ -20,6 +20,12 @@
         "usage": "aloft team start \"<title>\" | hire <name> --agent <id> < kickoff.md | fire <name> | kickoff <name> | list | session <id> | mark \"<label>\" | star <name> \"<reason>\" | export | end",
         "stdin": true
       }
+    ],
+    "views": [
+      { "id": "dashboard", "page": "views/dashboard/index.html", "title": "Team dashboard", "hosts": ["zone"], "zone": "bottom", "icon": "eye" }
+    ],
+    "actions": [
+      { "id": "show", "label": "Show Team dashboard", "place": "palette", "icon": "eye" }
     ],
     "skills": [{ "dir": "skills/team" }],
     "settings": {

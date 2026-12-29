@@ -1,0 +1,484 @@
+/* The Team dashboard. First what the shell draws (the HUD, the strip of a paused or ended team, the roster, the labels
+   and their plates), then a section for each scene. The HUD uses agentloft's own colours; the scenes are fixed dark art
+   with colours of their own, in a light window too. A state is never a colour alone: a shape, an outline or a fill, and
+   a word. al.css is in a layer, so what is here wins. */
+html, body { height: 100%; }
+body { overflow: hidden; }
+#root { height: 100%; }
+.dash { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* ---- the HUD: one line; the page hides what matters least when it overflows. 27 px (3 + the 20 px chip + 3 and the
+   1 px rule; HUD_PX in shell.js). ---- */
+.hud { box-sizing: border-box; height: 27px; flex: none; display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-width: 0; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--al-border); font-size: 12px; line-height: 18px; }
+.hud .chip { flex: none; padding: 0 7px; border: 1.5px solid var(--al-status-waiting); border-radius: 9px; color: var(--al-status-waiting); font-weight: 700; font-size: 11px; letter-spacing: .04em; }
+.hud .chip.paused { border-color: var(--al-status-needs-you); color: var(--al-status-needs-you); }
+.hud .chip.ended { border-style: dashed; border-color: var(--al-fg-muted); color: var(--al-fg-muted); }
+.hud .team { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+/* the two pickers: 18 px */
+.hud select { box-sizing: border-box; height: 18px; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--al-fg); background: var(--al-surface-1); border: 1px solid var(--al-border); border-radius: 6px; }
+.hud .team-pick { max-width: 22em; font-weight: 700; }
+/* a filled plate for who needs the person, an outlined one for who waits: shape and word, never a colour alone */
+.hud .needs { flex: none; padding: 0 6px; border-radius: 3px; background: var(--al-fg); color: var(--al-bg); font-weight: 700; }
+.hud .wait { flex: none; padding: 0 6px; border: 1.5px solid var(--al-fg); border-radius: 3px; font-weight: 700; line-height: 15px; }
+.hud .num { flex: none; font-family: var(--al-font-mono); font-variant-numeric: tabular-nums; }
+.hud .lastbox { flex: 1 1 0; min-width: 0; display: flex; gap: 5px; justify-content: flex-end; color: var(--al-fg-muted); }
+.hud .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud .more { flex: none; color: var(--al-fg); }
+.hud .lastbox.refused { color: var(--al-status-needs-you); }
+.hud .viewpick { flex: none; margin-left: auto; display: inline-flex; gap: 5px; align-items: center; color: var(--al-fg-muted); }
+
+.dash-line { padding: var(--al-space-2); color: var(--al-fg-muted); }
+
+/* ---- the scene: a reserved strip for paused / ended above the view (never a banner over members), the art dimmed.
+   Each view's backdrop colour is here, on the shell's element, because the letterbox around a view's art shows it. ---- */
+.scene { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: #0b0d17; }
+.scene[data-view="atc"] { background: #06120c; }
+.scene[data-view="metro"] { background: #0e1020; }
+.scene[data-view="garden"] { background: #0e1512; }
+.scene[data-view="tank"] { background: #08182c; }
+/* 16 px with its rule inside (STRIP_PX in shell.js) */
+.halt { box-sizing: border-box; height: 16px; flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 var(--al-space-2); text-align: center; font: 700 10.5px/15px var(--al-font-mono); letter-spacing: .1em; color: #e0af68; background: #0b0d17; border-bottom: 1.5px solid #e0af68; }
+.halt.ended { color: #c0caf5; border-bottom: 1.5px dashed #7a82a8; }
+.view-root { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
+.view-root > svg { display: block; flex: 1 1 auto; min-width: 0; }
+/* a member's label takes the keyboard: Enter or Space shows its tab, as a click does */
+.view-root [data-click]:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 1px; }
+.scene.halted .view-root > svg > * { filter: brightness(.86) saturate(.7); }
+
+/* ---- labels and plates (scenes/common.js label), the mock-up's: filled for needs you, outlined for waiting.
+   Sizes come from label's font-size attributes (screen pixels); a plate's stroke is kept in screen pixels by
+   non-scaling-stroke, whatever the view's scale. ---- */
+.lbl text { font-family: var(--al-font-ui); }
+.lbl .l-name { fill: #f0f2fa; font-weight: 700; }
+.lbl .l-state { fill: #d3d8ee; font-weight: 400; }
+.lbl .l-extra { fill: #ffd76a; }
+.lbl .plate { fill: #0b0d17; fill-opacity: .6; stroke: none; }
+.lbl .plate-line { fill-opacity: .85; stroke: #f0f2fa; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.lbl.ls-waiting .l-state { fill: #fff; font-weight: 700; }
+.lbl .plate-fill { fill: #ffcf7d; fill-opacity: 1; stroke: #fff3d6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lbl.ls-needs-permission text, .lbl.ls-needs-permission tspan { fill: #14151f; font-weight: 700; }
+.lbl.ls-left .l-name { text-decoration: line-through; }
+.glyph { font-family: var(--al-font-ui); font-weight: 700; pointer-events: none; }
+
+/* ---- the compact roster: shape, name, word per row, beside a smaller scene; fixed dark colours like the scenes.
+   Rows are 13 px with the border inside (ROSTER.rowPx in scenes/common.js), columns 198 px (ROSTER.colPx). ---- */
+.dash-roster { box-sizing: border-box; flex: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--roster-rows, 8), 13px); grid-template-columns: repeat(var(--roster-cols, 1), 198px); width: calc(var(--roster-cols, 1) * 198px); align-content: start; overflow: hidden; background: #0b0d17; border-right: 1px solid #2f3349; font: 10.5px/13px var(--al-font-ui); color: #e6e9f5; }
+.r-row { box-sizing: border-box; display: flex; align-items: center; gap: 4px; height: 13px; margin: 0 3px; padding: 0 3px; border: 1.5px solid transparent; border-radius: 3px; min-width: 0; white-space: nowrap; line-height: 10px; }
+.r-row svg { flex: none; }
+/* cut sideways only: a g or a q reaches under a line this low */
+.r-row .r-name { flex: 1; min-width: 0; overflow-x: clip; text-overflow: ellipsis; font-weight: 700; }
+.r-row .r-state { flex: none; color: #b4bbdc; font-size: 10px; }
+.r-row.ls-waiting { border-color: #e6e9f5; }
+.r-row.ls-waiting .r-state { color: #fff; font-weight: 700; }
+.r-row.ls-needs-permission { background: #ffcf7d; border-color: #ffcf7d; color: #14151f; }
+.r-row.ls-needs-permission .r-state { color: #14151f; font-weight: 700; }
+
+/* ---- reduced motion: nothing moves (the scenes also skip their loops) ---- */
+@media (prefers-reduced-motion: reduce) {
+  .view-root *, .view-root *::before, .view-root *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---- view: atc ---- */
+/* Air traffic: the field is art in scaled units (strokes stay in px: non-scaling); strips, callsigns and words are px. */
+svg.atc .atc-bg { fill: #06120c; }
+svg.atc .ring { fill: none; stroke: #12331f; stroke-width: 1; vector-effect: non-scaling-stroke; }
+svg.atc .sweep { opacity: .55; animation: atc-sweep 16s linear infinite; transform-origin: 0 0; }
+@keyframes atc-sweep { to { transform: rotate(360deg); } }
+svg.atc .sweep-line { stroke: #5dff9a; stroke-width: 1.2; opacity: .35; vector-effect: non-scaling-stroke; }
+svg.atc:is(.paused, .ended) .sweep { animation-play-state: paused; }
+svg.atc .ground { fill: #0a1a10; }
+svg.atc .hangar { fill: #142a1b; stroke: #2f6b45; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+svg.atc .runway { fill: #1b2a21; stroke: #2f6b45; vector-effect: non-scaling-stroke; }
+svg.atc .thr { stroke: #8fe0ad; stroke-width: 1.2; opacity: .7; }
+svg.atc .rwy-dash { stroke: #8fe0ad; stroke-width: 1.2; stroke-dasharray: 14 12; opacity: .6; }
+svg.atc .terminal { fill: #183522; stroke: #2f6b45; vector-effect: non-scaling-stroke; }
+svg.atc .atc-tag { fill: #4f9a6a; font-family: var(--al-font-mono); font-weight: 700; letter-spacing: .2em; text-anchor: middle; }
+svg.atc .shaft { fill: #1f4a2e; }
+svg.atc .cab { fill: #2a6a40; stroke: #5dff9a; stroke-width: 1; vector-effect: non-scaling-stroke; }
+svg.atc .cab-glass { fill: #bfffd6; opacity: .55; }
+svg.atc .beacon { fill: #1f4a2e; }
+svg.atc .you { fill: #d9ffe6; font-family: var(--al-font-ui); font-weight: 800; letter-spacing: .12em; text-anchor: middle; }
+/* the strip board: one strip per member, a state shape on every strip; needs you inverted, waiting outlined */
+svg.atc .board { fill: #08160e; stroke: #1f4a2e; }
+svg.atc .strip-bg { fill: #0f2617; stroke: #163322; stroke-width: .75; }
+/* waiting: a thin soft outline (a board of waiting members must not read as a stack of white boxes); the ◆ and the
+   bold word carry the state */
+svg.atc .strip.st-waiting .strip-bg { stroke: #b4bbdc; stroke-width: 1; }
+svg.atc .strip.st-needs-permission .strip-bg { fill: #ffcf7d; stroke: #fff3d6; }
+svg.atc .strip.st-needs-permission .strip-text tspan { fill: #14151f; font-weight: 700; }
+svg.atc .strip.st-waiting .strip-state { fill: #fff; font-weight: 700; }
+svg.atc .strip:is(.st-left, .st-closed) { opacity: .45; }
+svg.atc .strip.changed .strip-bg { animation: atc-flash .9s ease-out; }
+@keyframes atc-flash { 0% { fill: #3f8f5c; } 100% { fill: #0f2617; } }
+svg.atc .strip-text { dominant-baseline: central; font: 10px var(--al-font-mono); text-transform: uppercase; }
+svg.atc .strip-name { fill: #d9ffe6; font-weight: 700; }
+svg.atc .strip-state { fill: #7fc79a; text-transform: none; }
+svg.atc .strip-stars { fill: #ffd76a; font-weight: 700; }
+/* planes and callsigns */
+svg.atc .plane .jet { stroke: #d9ffe6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+svg.atc.ended .plane, svg.atc.ended .ring { opacity: .4; }
+svg.atc .plane .trail circle { fill: #5dff9a; }
+svg.atc .leader { stroke: #5dff9a; stroke-width: 1; opacity: .75; }
+svg.atc .callsign { fill: #d9ffe6; font: 700 10px var(--al-font-mono); dominant-baseline: central; text-transform: uppercase; }
+svg.atc .callsign .call-extra { fill: #ffd76a; }
+svg.atc .tag-plate { fill: #06120c; fill-opacity: .85; stroke: #24573a; stroke-width: 1; }
+svg.atc .callblock.ls-waiting .tag-plate { stroke: #f0f2fa; stroke-width: 1.5; }
+svg.atc .callblock.ls-needs-permission .tag-plate { fill: #ffcf7d; fill-opacity: 1; stroke: #fff3d6; }
+svg.atc .callblock.ls-needs-permission .callsign, svg.atc .callblock.ls-needs-permission .call-extra { fill: #14151f; }
+svg.atc .badge-in { transform-box: fill-box; transform-origin: 50% 50%; }
+svg.atc .callblock.ls-needs-permission .badge-in { animation: atc-pulse .8s ease-in-out infinite; }
+svg.atc .callblock.ls-waiting .badge-in { animation: atc-pulse 2s ease-in-out infinite; }
+@keyframes atc-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+/* radio calls and the still outlines (one-shot) */
+svg.atc .radio { fill: none; stroke: #5dff9a; stroke-width: 1.5; vector-effect: non-scaling-stroke; animation: atc-radio 1s ease-out forwards; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes atc-radio { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(6); } }
+svg.atc .radio-link { stroke: #5dff9a; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; animation: atc-link 1.3s linear forwards; }
+@keyframes atc-link { 0% { opacity: 0; stroke-dashoffset: 0; } 20% { opacity: .8; } 100% { opacity: 0; stroke-dashoffset: -30; } }
+svg.atc .atc-outline { fill: none; stroke: #f0f2fa; stroke-width: 2; stroke-dasharray: 4 3; }
+/* nothing runs while hidden, in reduced motion or once ended */
+svg.atc.still * { animation-play-state: paused !important; }
+/* Paused or ended: the decoration stops (the sweep holds above, the waiting badge's breath here); only the pulse of who needs
+   the person keeps moving. */
+svg.atc:is(.paused, .ended) .callblock.ls-waiting .badge-in { animation: none; }
+svg.atc.reduced * { animation: none !important; transition: none !important; }
+
+/* ---- view: metro ---- */
+/* Metro map: laid out in px; one fixed row per member (its label), trains on their lines, every line into YOU. */
+svg.metro .metro-bg { fill: #0e1020; }
+svg.metro .metro-title { fill: #3a4062; font: 700 10px var(--al-font-mono); letter-spacing: .25em; text-anchor: end; text-transform: uppercase; }
+svg.metro .track { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity .8s; }
+svg.metro .track.drawin { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); animation: metro-drawin 1.6s ease-out forwards; }
+@keyframes metro-drawin { to { stroke-dashoffset: 0; } }
+svg.metro .line.st-left .track { opacity: .25; stroke-dasharray: 6 6; }
+svg.metro .stop { fill: #f0f2fa; stroke: #0e1020; stroke-width: 1.5; }
+svg.metro .depot { fill: #f0f2fa; }
+svg.metro .signal .post { fill: #5a6290; }
+svg.metro .signal .lamp { fill: #2d5a3a; stroke: #0e1020; stroke-width: 1.2; }
+svg.metro .line.st-needs-permission .signal .lamp { fill: #f7768e; animation: metro-red .6s steps(2) infinite; }
+@keyframes metro-red { from { fill: #f7768e; } to { fill: #5a1f2a; } }
+/* Paused or ended: every signal shows red and none blinks (.line: above the needs-you line's blink rule). */
+svg.metro:is(.paused, .ended) .line .signal .lamp { fill: #f7768e; animation: none; }
+svg.metro .mstar path { fill: #ffd76a; stroke: #0e1020; stroke-width: 1; }
+svg.metro .mstar.fresh path { transform-box: fill-box; transform-origin: 50% 50%; animation: metro-stamp .6s ease-out forwards; }
+@keyframes metro-stamp { 0% { transform: scale(3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+svg.metro .line-dot { stroke: #0e1020; stroke-width: 2; }
+svg.metro .train { transition: opacity 1s; }
+svg.metro .train.st-left { opacity: 0; }
+svg.metro .train .car { stroke: #f0f2fa; stroke-width: 1.6; transform-box: fill-box; transform-origin: 50% 50%; }
+svg.metro .train .win { fill: #0e1020; opacity: .75; }
+svg.metro .train .car.got { animation: metro-pop .5s ease; }
+@keyframes metro-pop { 40% { transform: scale(1.35); } }
+svg.metro .badge-in { transform-box: fill-box; transform-origin: 50% 50%; }
+svg.metro .train.st-needs-permission .badge-bob { animation: metro-bob .8s ease-in-out infinite alternate; }
+svg.metro .train.st-waiting .badge-in { animation: metro-pulse 2s ease-in-out infinite; }
+@keyframes metro-bob { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+@keyframes metro-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+svg.metro .hub { fill: #f0f2fa; stroke: #0e1020; stroke-width: 3; }
+svg.metro .hub-name { fill: #f0f2fa; font-family: var(--al-font-ui); font-weight: 800; letter-spacing: .08em; }
+svg.metro .hub-sub { fill: #8f97c0; font: 10px var(--al-font-mono); letter-spacing: .15em; }
+svg.metro.tiny :is(.metro-title, .hub-sub) { display: none; }
+svg.metro .mflight rect { fill: #f0f2fa; stroke: #0e1020; }
+svg.metro .mflight path { fill: none; stroke: #5a6290; stroke-width: 1.2; }
+svg.metro .metro-outline { fill: none; stroke: #f0f2fa; stroke-width: 2; stroke-dasharray: 4 3; }
+svg.metro.ended .line, svg.metro.ended .train { opacity: .35; }
+svg.metro.still * { animation-play-state: paused !important; }
+/* Paused or ended: the decoration stops (the lamps above, the waiting badge's breath here); only the badge of who needs the
+   person keeps moving. */
+svg.metro:is(.paused, .ended) .train.st-waiting .badge-in { animation: none; }
+svg.metro.reduced * { animation: none !important; transition: none !important; }
+
+/* ---- view: ship ---- */
+/* The Starship (scenes/ship.js): fixed dark art in the mock-up's units; labels and badges are screen px. Only
+   the two states that need the person move fast; idle is still; the flame is steady; the stars slide by WAAPI. */
+.ship-svg { --hull: #3a4060; --hull-2: #2c3150; --hull-hi: #5a6290; --deck: #161a2c; background: #0b0d17; overflow: hidden; }
+.ship-svg .ship-star { fill: #c8d0ff; }
+.ship-svg .ship-hull { fill: var(--hull); stroke: var(--hull-hi); stroke-width: 2; }
+.ship-svg .ship-interior { fill: var(--deck); stroke: #0c0e1a; stroke-width: 2; }
+.ship-svg .ship-rib { stroke: #20243a; stroke-width: 1; }
+.ship-svg .ship-floor { stroke: var(--hull-hi); stroke-width: 2; }
+.ship-svg .ship-window { fill: none; stroke: #7dcfff; stroke-width: 3; opacity: .55; }
+.ship-svg .ship-nozzle { fill: var(--hull-2); stroke: var(--hull-hi); stroke-width: 2; }
+.ship-svg .ship-tag { font-family: var(--al-font-mono); font-weight: 700; letter-spacing: .1em; }
+.ship-svg .ship-name { fill: #8890b8; }
+.ship-svg .ship-bridge { fill: #7aa2f7; text-anchor: middle; }
+.ship-svg.tiny .ship-tag { display: none; }
+.ship-svg .ship-flame { transition: transform 1.2s ease; transform-box: fill-box; transform-origin: 100% 50%; }
+.ship-svg .ship-mast { stroke: var(--hull-hi); stroke-width: 2.5; fill: none; }
+.ship-svg .ship-beacon { fill: #3a3f5c; }
+.ship-svg .ship-dock { opacity: 0; transition: opacity 1s; }
+.ship-svg.ended .ship-dock { opacity: 1; }
+.ship-svg .ship-dock rect { fill: #262a40; stroke: #464d6e; }
+
+/* a station: console, screen, figure */
+.ship-svg .station { transition: transform 1s cubic-bezier(.4, 0, .2, 1); }
+.ship-svg .console { fill: var(--hull-2); stroke: var(--hull-hi); stroke-width: 1.5; }
+.ship-svg .screen { fill: #0a0d1c; transition: fill .3s; }
+.ship-svg .st-working .screen { fill: #12203f; }
+.ship-svg .st-needs-permission .screen { fill: #4a3410; }
+.ship-svg .lines { opacity: 0; transition: opacity .3s; }
+.ship-svg .lines rect { fill: #7aa2f7; opacity: .7; }
+.ship-svg .st-working .lines { opacity: 1; animation: ship-scroll 1.1s linear infinite; }
+.ship-svg .lamp { fill: #3a3f5c; }
+.ship-svg .st-needs-permission .lamp { animation: ship-lamp .5s steps(2) infinite; }
+.ship-svg .st-left .screen, .ship-svg .st-left .console { fill: #0d0f1a; }
+.ship-svg .fig { transition: opacity 1.2s; }
+.ship-svg .suit { stroke: #0c0e1a; stroke-width: 1.2; }
+.ship-svg .helmet { fill: #dfe3f0; stroke: #0c0e1a; stroke-width: 1.2; }
+.ship-svg .visor { fill: #7dcfff; }
+.ship-svg .boot { fill: #2a2d3e; }
+.ship-svg .arm-f { transform-box: fill-box; transform-origin: 0% 50%; transition: transform .45s ease; }
+.ship-svg .head { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .6s ease; }
+.ship-svg .st-working .arm-f { animation: ship-typing .3s ease-in-out infinite alternate; }
+.ship-svg .st-waiting .arm-f { animation: ship-wave 1.4s ease-in-out infinite; }
+.ship-svg .st-needs-permission .arm-f { transform: rotate(-30deg); }
+.ship-svg :is(.st-idle, .st-closed, .st-unknown) .arm-f { transform: rotate(72deg); }
+.ship-svg :is(.st-idle, .st-closed, .st-unknown) .head { transform: rotate(16deg) translateY(2px); }
+.ship-svg .st-left .fig { opacity: 0; }
+.ship-svg .st-starting .fig { animation: ship-materialize 1.6s steps(8) forwards; }
+.ship-svg .zz { display: none; }
+.ship-svg .st-idle .zz { display: inline; }
+.ship-svg .zz text { fill: #a9b1d6; font: 700 11px var(--al-font-mono); }
+.ship-svg .beam { fill: url(#ship-beam); opacity: 0; }
+.ship-svg .st-starting .beam { animation: ship-beam 1.6s ease-in-out 2; }
+.ship-svg .st-left .beam { animation: ship-beam 1.4s ease-in-out 1; }
+.ship-svg .got .head { animation: ship-pop .5s ease; }
+
+/* badges over the heads (px): waiting pulses slowly, needs you bobs (the one fast motion) */
+.ship-svg .crew-tag { transition: transform 1s cubic-bezier(.4, 0, .2, 1); }
+.ship-svg .badge { transition: opacity .6s; }
+.ship-svg .badge-in { transform-box: fill-box; transform-origin: 50% 50%; }
+.ship-svg .ls-waiting .badge-in { animation: ship-pulse 2s ease-in-out infinite; }
+.ship-svg .ls-needs-permission .badge-bob { animation: ship-bob .8s ease-in-out infinite alternate; }
+.ship-svg .ls-left .badge { opacity: 0; }
+
+/* paused or ended: the decoration stops (screens, lamps, typing, waving, the waiting pulse) and the figures rest
+   in their base pose; only the bob of who needs the person keeps moving */
+.ship-svg:is(.paused, .ended) :is(.lines, .lamp, .arm-f) { animation: none; }
+.ship-svg:is(.paused, .ended) .ls-waiting .badge-in { animation: none; }
+
+/* effects: an envelope, its trail, a star, the reduced-motion outline */
+.ship-svg .ship-mail rect { fill: #e6e9f5; stroke: #0c0e1a; }
+.ship-svg .ship-mail path { fill: none; stroke: #5a6290; stroke-width: 1.3; }
+.ship-svg .ship-trail { fill: #e6e9f5; }
+.ship-svg .ship-starpop { fill: #ffd76a; font: 16px var(--al-font-ui); text-anchor: middle; transform-box: fill-box; transform-origin: 50% 50%; animation: ship-starpop 1.6s ease-out forwards; }
+.ship-svg .ship-outline { fill: none; stroke: #e6e9f5; stroke-width: 2; stroke-dasharray: 5 3; }
+
+/* hidden: nothing runs */
+.ship-svg.stopped, .ship-svg.stopped * { animation-play-state: paused !important; }
+
+@keyframes ship-scroll { from { transform: translateY(0); } to { transform: translateY(-24px); } }
+@keyframes ship-lamp { from { fill: #3a3f5c; } to { fill: #e0af68; } }
+@keyframes ship-typing { from { transform: rotate(-9deg); } to { transform: rotate(7deg); } }
+@keyframes ship-wave { 0%, 100% { transform: rotate(-118deg); } 50% { transform: rotate(-92deg); } }
+@keyframes ship-materialize { 0% { opacity: 0; } 30% { opacity: .5; } 40% { opacity: .1; } 60% { opacity: .8; } 70% { opacity: .3; } 100% { opacity: 1; } }
+@keyframes ship-beam { 0%, 100% { opacity: 0; } 50% { opacity: .9; } }
+@keyframes ship-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes ship-bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+@keyframes ship-pop { 40% { transform: scale(1.35); } }
+@keyframes ship-starpop { 0% { opacity: 0; transform: translateY(0) scale(.4); } 20% { opacity: 1; transform: translateY(-6px) scale(1.3); } 100% { opacity: 0; transform: translateY(-40px) scale(1); } }
+
+/* ---- view: tank ---- */
+/* The Aquarium: fixed dark art (the mock-up's), labels and badges in px on top. Running animations are budgeted (at
+   most about 30 at 10 + lead): a tail per fish that is not idle, the lead's tentacles as one, a badge per member that
+   needs the person, and five for the water (wave, light, three weeds) plus the aerator and the boat. */
+.tank .t-room { fill: #0b0d17; }
+.tank .t-water-art .t-sand, .tank > .t-sand { fill: #3d3524; }
+.tank .t-surface { fill: none; stroke: #8fd0ff; stroke-width: 2; opacity: .7; }
+.tank .t-wave { animation: tank-wave 6s linear infinite; }
+@keyframes tank-wave { from { transform: translateX(0); } to { transform: translateX(-40px); } }
+.tank .t-rays { animation: tank-ray 7s ease-in-out infinite alternate; }
+.tank .t-ray { fill: url(#tank-ray); }
+@keyframes tank-ray { from { opacity: .35; } to { opacity: 1; } }
+.tank .t-pebble { fill: #5a4f38; }
+.tank .t-weed { fill: none; stroke-width: 5; stroke-linecap: round; }
+.tank .t-weed.w0 { stroke: #2f6b4f; } .tank .t-weed.w1 { stroke: #3f8a5c; } .tank .t-weed.w2 { stroke: #24584a; }
+.tank .t-weed.sway { transform-box: fill-box; transform-origin: 50% 100%; animation: tank-sway 4s ease-in-out infinite alternate; }
+@keyframes tank-sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+.tank .t-cave { fill: #4a4458; stroke: #2c2838; stroke-width: 2; }
+.tank .t-cave-mouth { fill: #15121e; }
+.tank .t-plate-tag { fill: #8b93b8; font-family: var(--al-font-mono); font-weight: 700; letter-spacing: .1em; text-anchor: middle; }
+.tank.lead-home .t-plate-tag { display: none; }
+.tank .t-aerator { fill: #2c3150; stroke: #5a6290; }
+.tank .t-aer { opacity: 0; animation: tank-aer 3.2s linear infinite; }
+.tank .t-aer circle { fill: none; stroke: #bfe6ff; stroke-width: 1.2; }
+@keyframes tank-aer { 0% { opacity: 0; transform: translateY(0); } 10% { opacity: .8; } 100% { opacity: 0; transform: translateY(-165px); } }
+/* paused: the scenery and the fish stop; only the person's mark (the needs-you badge) keeps moving. !important:
+   a member's own animation shorthand is more specific and would set the play state back to running */
+.tank.paused :is(.t-aer, .t-weed, .t-wave, .t-rays, .t-tail, .t-tents, .t-boat-in, .t-member:not(.ls-needs-permission) .badge-in) { animation-play-state: paused !important; }
+/* stopped (the panel hidden, run(false)): nothing runs */
+.tank.stopped * { animation-play-state: paused !important; }
+.tank.ended .t-water-art { filter: brightness(.6) saturate(.7); }
+.tank.ended :is(.t-aer, .t-weed, .t-wave, .t-rays, .t-boat-in) { animation: none; }
+
+/* bubbles, splashes: one-shot effects */
+.tank .t-bub { animation: tank-rise var(--dur, 3s) linear forwards; }
+.tank .t-bub circle { fill: none; stroke: #cfeaff; stroke-width: 1; }
+@keyframes tank-rise { 0% { opacity: .9; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(6px, var(--rise)); } }
+.tank .t-drop { fill: #bfe6ff; animation: tank-drop .7s ease-out forwards; }
+@keyframes tank-drop { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+
+/* the fish: a slow tail while working (slower than the mock-up), none while idle */
+.tank .t-skin { stroke: #0b1424; stroke-width: 1.2; }
+.tank .t-tail { transform-box: fill-box; transform-origin: 100% 50%; animation: tank-tail .6s ease-in-out infinite alternate; }
+.tank .st-working .t-tail { animation-duration: .3s; }
+.tank .st-left .t-tail { animation-duration: .25s; }
+.tank :is(.st-idle, .st-closed, .st-unknown) .t-tail { animation: none; }
+@keyframes tank-tail { from { transform: scaleY(1) skewY(-12deg); } to { transform: scaleY(.8) skewY(12deg); } }
+.tank .t-tent { fill: none; stroke-width: 4; stroke-linecap: round; }
+.tank .t-tents { transform-box: fill-box; transform-origin: 50% 0%; animation: tank-tent 1.2s ease-in-out infinite alternate; }
+.tank .st-working .t-tents { animation-duration: .6s; }
+.tank :is(.st-idle, .st-closed, .st-unknown) .t-tents { animation: none; }
+@keyframes tank-tent { from { transform: skewX(-8deg); } to { transform: skewX(8deg); } }
+.tank .t-body { transform-box: fill-box; transform-origin: 50% 50%; }
+.tank .t-body.got { animation: tank-wiggle .5s ease; }
+@keyframes tank-wiggle { 25% { transform: rotate(-12deg) scale(1.15); } 75% { transform: rotate(12deg) scale(1.15); } }
+.tank .t-starfish { fill: #ff9e64; stroke: #5a2a12; stroke-width: 1; }
+.tank .t-starfish.sink { animation: tank-sink 1.8s ease-in both; }
+@keyframes tank-sink { from { transform: translateY(var(--drop)) rotate(-200deg); } to { transform: none; } }
+
+/* the members' px parts: the badge of the two states that need the person moves, nothing else does */
+.tank .badge-in { transform-box: fill-box; transform-origin: 50% 50%; }
+.tank .t-member.ls-needs-permission .badge-in { animation: tank-bob .8s ease-in-out infinite alternate; }
+.tank .t-member.ls-waiting .badge-in { animation: tank-pulse 2s ease-in-out infinite; }
+@keyframes tank-bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+@keyframes tank-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.tank .lbl.ls-left .l-name { text-decoration: line-through; }
+.tank .t-you { fill: #f3e6d0; font-family: var(--al-font-mono); font-weight: 700; letter-spacing: .2em; text-anchor: middle; }
+.tank .t-outline { fill: none; stroke: #e6e9f5; stroke-width: 2; stroke-dasharray: 4 3; }
+
+/* a flight: a bubble with an envelope */
+.tank .t-flight-bub { fill: rgba(191, 230, 255, .18); stroke: #cfeaff; stroke-width: 1.2; }
+.tank .t-flight rect { fill: #e6e9f5; } .tank .t-flight path { fill: none; stroke: #5a6290; stroke-width: 1; }
+.tank .t-boat-in { animation: tank-boat 3s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes tank-boat { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(2px); } }
+.tank .t-hull { fill: #8a5a3c; stroke: #3a2416; stroke-width: 1.5; }
+.tank .t-mast { stroke: #c9b79c; stroke-width: 2; }
+
+/* ---- view: garden ---- */
+/* The Greenhouse: fixed dark art (the mock-up's), labels and badges in px on top. One running animation per plant at
+   most (sap while working, the badge while it waits or needs you; idle is still), plus the sun's rays, and
+   the night's stars or three sheets of snow. */
+.garden .g-sky-top { fill: #122c47; }
+.garden .g-halo { fill: #ffd76a; opacity: .14; }
+.garden .g-disc { fill: #ffd76a; }
+.garden .g-rays { stroke: #ffd76a; stroke-width: 2.4; stroke-linecap: round; opacity: .8; animation: garden-turn 90s linear infinite; }
+@keyframes garden-turn { to { transform: rotate(360deg); } }
+.garden .g-sun { transition: transform 2s ease-in-out, opacity 2s; }
+.garden:is(.paused, .ended) .g-sun { transform: translateY(130px); opacity: 0; }
+.garden .g-hills { fill: #173a3c; }
+.garden .g-night { fill: #060b1f; opacity: .62; }
+.garden .g-winter { fill: #060b1f; opacity: .2; }
+/* the night's stars are drawn only while paused, and a paused scene's decoration is still: no twinkle */
+.garden .g-nstar { fill: #e6e9f5; opacity: .7; }
+.garden .g-snow { animation: garden-snow 7s linear infinite; }
+.garden .g-snow circle { fill: #e6e9f5; opacity: .8; }
+@keyframes garden-snow { from { transform: translate(0, 0); } to { transform: translate(-24px, 205px); } }
+.garden .g-glass { fill: none; stroke: #3a6170; stroke-width: 2.5; opacity: .75; }
+.garden .g-glass.thin { stroke-width: 1.2; opacity: .5; }
+.garden .g-floor { fill: #0e1512; }
+.garden .g-leg { fill: #2a1d14; }
+.garden .g-board { fill: #33241a; stroke: #5a4130; stroke-width: 1.5; }
+.garden .g-plank { fill: #7a5a3f; stroke: #2a1d14; stroke-width: 1; }
+.garden .g-tag { fill: #6fa3a6; font: 700 9px var(--al-font-mono); letter-spacing: .2em; }
+.garden .g-youname { fill: #f0f2fa; font-family: var(--al-font-ui); font-weight: 800; letter-spacing: .12em; text-anchor: middle; }
+
+/* a plant: its place and height move with transitions only (a hire or a leave, its time in the team) */
+.garden .g-plant { transition: transform 1s cubic-bezier(.4, 0, .2, 1); }
+.garden .g-in.fresh { animation: garden-potin .45s cubic-bezier(.3, 1.4, .6, 1); }
+@keyframes garden-potin { from { transform: translateY(-46px); opacity: 0; } to { transform: none; opacity: 1; } }
+.garden .g-grow { transition: transform 1.05s linear; }
+.garden .g-soil { fill: #2b1c12; transition: fill .8s; }
+.garden .g-crack { fill: none; stroke: #2b1c12; stroke-width: 1; opacity: 0; transition: opacity .8s; }
+.garden .st-needs-permission .g-soil { fill: #a08660; }
+.garden .st-needs-permission .g-crack { opacity: 1; }
+.garden .g-pot { fill: #b5633c; stroke: #3a1d10; stroke-width: 1.3; }
+.garden .g-rim { fill: #c9764b; stroke: #3a1d10; stroke-width: 1.3; }
+.garden .g-band { stroke: #3a1d10; stroke-width: .8; }
+.garden .lead .g-pot { fill: #8a6a2a; } .garden .lead .g-rim { fill: #e0af68; }
+.garden .g-potstar { fill: #ffd76a; font: 700 9px var(--al-font-mono); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #3a1d10; stroke-width: 2.5; }
+.garden .g-stem { stroke: #58b368; stroke-width: 3.4; stroke-linecap: round; }
+.garden .lead .g-stem { stroke-width: 3.8; }
+.garden .g-sap { stroke: #e4ffb8; stroke-width: 1.6; stroke-dasharray: 2.5 12; stroke-linecap: round; opacity: 0; transition: opacity .5s; }
+.garden .st-working .g-sap { opacity: .95; animation: garden-sap .75s linear infinite; }
+@keyframes garden-sap { from { stroke-dashoffset: 14.5; } to { stroke-dashoffset: 0; } }
+.garden .g-leaf-p { fill: #62bd72; stroke: #123420; stroke-width: 1; }
+.garden .g-leaf { transform: rotate(-8deg); transition: transform .9s ease; }
+.garden .st-waiting .g-leaf { transform: rotate(-27deg); }
+.garden :is(.st-needs-permission, .st-left) .g-leaf { transform: rotate(66deg); }
+.garden :is(.st-idle, .st-closed, .st-unknown) .g-leaf { transform: rotate(-68deg); }
+.garden .st-left .g-leaf-p { animation: garden-shed 1.3s ease-in forwards; }
+@keyframes garden-shed { 30% { transform: translate(0, 0) rotate(0deg); opacity: 1; } 100% { transform: translate(14px, 70px) rotate(70deg); opacity: 0; } }
+.garden .g-top { transition: transform .9s cubic-bezier(.4, 0, .3, 1.3); }
+.garden .st-waiting .g-top { transform: rotate(34deg); }
+.garden .st-needs-permission .g-top { transform: rotate(136deg); }
+.garden :is(.st-idle, .st-closed, .st-unknown) .g-top { transform: rotate(-15deg); }
+.garden .st-left .g-top { transform: rotate(152deg); }
+.garden .st-starting .g-top { transform: scale(.5); }
+.garden .g-coty { fill: #8fdc8a; stroke: #123420; stroke-width: 1.4; opacity: 0; transition: opacity .6s; }
+.garden .st-starting .g-coty { opacity: 1; }
+.garden .g-petal { stroke: #1a1b26; stroke-width: 1; }
+.garden .g-fold { fill: none; stroke: #1a1b26; stroke-width: .9; opacity: .55; }
+.garden .g-sepal { fill: #3f9a57; stroke: #123420; stroke-width: 1; }
+.garden .g-eye { fill: #ffd76a; stroke: #5a3d0a; stroke-width: 1.2; }
+.garden :is(.g-bud, .g-bloom) { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .7s cubic-bezier(.3, 1.6, .5, 1); }
+.garden .g-bloom { transform-origin: 50% 50%; transform: scale(0); }
+.garden .st-waiting .g-bloom { transform: scale(1); }
+.garden .st-waiting .g-bud { transform: scale(.35); }
+.garden .g-wilt { transition: filter 1.2s; }
+.garden .st-left .g-wilt { filter: grayscale(.8) sepia(.7) brightness(.6); }
+.garden .st-needs-permission .g-wilt { filter: saturate(.55); }
+.garden .g-plant.got .g-hpop { animation: garden-shake .5s ease; }
+@keyframes garden-shake { 25% { transform: rotate(-16deg) scale(1.2); } 75% { transform: rotate(16deg) scale(1.2); } }
+.garden .g-stalk { fill: none; stroke: #58b368; stroke-width: 1.4; }
+.garden .g-fruit { fill: #ffd76a; stroke: #6b4a08; stroke-width: 1; }
+.garden .g-fruit.fresh { animation: garden-ripen 1s cubic-bezier(.3, 1.6, .5, 1); transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes garden-ripen { 0% { scale: 0; fill: #8fdc8a; } 60% { scale: 1.9; fill: #fff3c4; } 100% { scale: 1; fill: #ffd76a; } }
+
+/* the members' px parts: the badge follows the head (a transition), "z z z" while idle */
+.garden .g-badge { transition: transform 1.05s linear; }
+.garden .badge-in { transform-box: fill-box; transform-origin: 50% 50%; }
+.garden .g-member.ls-needs-permission .badge-in { animation: garden-bob .8s ease-in-out infinite alternate; }
+.garden .g-member.ls-waiting .badge-in { animation: garden-pulse 2s ease-in-out infinite; }
+@keyframes garden-bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+@keyframes garden-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.garden .g-zz { fill: #a9b1d6; font: 700 10px var(--al-font-mono); }
+.garden .lbl:is(.ls-idle, .ls-left, .ls-closed) .plate { stroke: #d3d8ee; stroke-width: 1; stroke-dasharray: 3 3; }
+.garden .lbl.ls-left .l-name { text-decoration: line-through; }
+.garden .g-outline { fill: none; stroke: #e6e9f5; stroke-width: 2; stroke-dasharray: 4 3; }
+/* paused or ended: decoration stops (sap, rays, the badges); only the person's mark (the
+   needs-you badge) keeps moving. The snow stops by itself (a fixed iteration count, set where it is drawn).
+   !important: a member's own animation shorthand is more specific and would set the play state back to running */
+.garden:is(.paused, .ended) :is(.g-sap, .g-rays, .g-member:not(.ls-needs-permission) .badge-in) { animation-play-state: paused !important; }
+/* stopped (the panel hidden, run(false)): nothing runs */
+.garden.stopped * { animation-play-state: paused !important; }
+
+/* one-shot effects: seed, puffs, the can's shower, the bee */
+.garden .g-seed { fill: #8a5a3c; stroke: #2b1c12; animation: garden-seed .9s cubic-bezier(.5, 0, 1, .6) forwards; }
+@keyframes garden-seed { from { transform: translateY(0); opacity: 1; } 95% { opacity: 1; } to { transform: translateY(112px); opacity: 0; } }
+.garden .g-puff { animation: garden-puff .7s ease-out forwards; }
+.garden .g-puff.pollen { fill: #ffe08a; } .garden .g-puff.soil { fill: #8a6a48; }
+@keyframes garden-puff { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+.garden .g-can { fill: #8fa3b8; stroke: #1a2330; stroke-width: 1.2; }
+.garden .g-can-line { fill: none; stroke: #8fa3b8; stroke-width: 3.4; stroke-linecap: round; }
+.garden .g-can-thin { fill: none; stroke: #8fa3b8; stroke-width: 2.2; stroke-linecap: round; }
+.garden .g-shower { animation: garden-shower 1.7s ease forwards; }
+@keyframes garden-shower { 0% { opacity: 0; } 12%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.garden .g-rain { fill: #8fd8ff; opacity: 0; animation: garden-rain .55s linear 2; }
+@keyframes garden-rain { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(-8px, 38px); } }
+.garden .g-boot { fill: #2a2d3e; }
+.garden .g-overall { fill: #3d5a80; stroke: #0c1424; stroke-width: 1; }
+.garden .g-shirt { fill: #d98a5a; stroke: #0c1424; stroke-width: 1; }
+.garden .g-sleeve { fill: none; stroke: #d98a5a; stroke-width: 6; stroke-linecap: round; }
+.garden .g-face { fill: #e8c39e; stroke: #0c1424; stroke-width: 1; }
+.garden .g-hat { fill: #e3c377; stroke: #4a3a14; stroke-width: 1.1; }
+.garden .g-hatband { stroke: #b0563a; stroke-width: 2.4; }
+.garden .g-arm { transition: transform .4s ease; }
+.garden.pour .g-arm { animation: garden-pour 1.6s ease; }
+@keyframes garden-pour { 20%, 75% { transform: rotate(-24deg); } }
+.garden .g-bee { fill: #ffd23f; stroke: #1a1b26; stroke-width: 1.2; }
+.garden .g-bee-stripe { stroke: #1a1b26; stroke-width: 2.2; fill: none; }
+.garden .g-bee-head { fill: #1a1b26; }
+.garden .g-bwing { fill: #e6f6ff; stroke: #1a1b26; stroke-width: .7; opacity: .85; transform-box: fill-box; transform-origin: 50% 100%; animation: garden-buzz .14s linear infinite alternate; }
+@keyframes garden-buzz { from { transform: scaleY(1); } to { transform: scaleY(.6); } }
+.garden .g-env { fill: #f0f2fa; stroke: #1a1b26; stroke-width: 1; }
+.garden .g-env-flap { fill: none; stroke: #5a6290; stroke-width: 1; }
