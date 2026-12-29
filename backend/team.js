@@ -15,7 +15,7 @@ export const USAGE = [
   'aloft team start "<title>" [--as <name>]          make a team; then run the join command it prints',
   'aloft --stdin team hire <name> --agent <id> [--model <id>] [--effort <id>] [--coordinator]',
   '      [--cwd <folder in the project>] [--mode code] < kickoff.md',
-  'aloft team fire <name>                            take a member out, and close its tab unless the person typed there',
+  'aloft team fire <name>                            take a member out, and close its tab unless the person used it',
   'aloft team kickoff <name>                         send a kickoff again that never arrived (--stdin: another text)',
   'aloft team list [--json]                          the members, past ones too',
   'aloft team session <id>                           record your own session id',
@@ -23,6 +23,7 @@ export const USAGE = [
   'aloft team star <name> "<reason>"                 the person’s star for a member',
   'aloft team export                                 write the export, also after the room has ended (the person may, in a shell of their own)',
   'aloft team end [--no-export]                      export, then end the room',
+  'Only a coordinator hires, fires, sends a kickoff again, marks, stars, exports and ends.',
 ].join('\n')
 
 const say = (e) => (e && typeof e === 'object' && 'message' in e ? e.message : String(e))
@@ -30,7 +31,7 @@ const ok = (text) => ({ stdout: `${text}\n`, code: 0 })
 
 /**
  * Answers one call, `{ argv, stdin, from, signal }`, with `{ stdout, code }`. `host` is
- * `{ rooms(project), create(project, title), invite(room, name), hire(room, options) -> terminal, send(terminal, text),
+ * `{ rooms(project), create(project, title), show(project) (the dashboard, the first time in a project), invite(room, name), hire(room, options) -> terminal, send(terminal, text),
  * newer (this agentloft can remove a member and knows `cwd` and `mode`), remove(room, name) -> whether its tab closed,
  * outcome(send, ms), tell(room, name, text) -> 'sent' | 'held' | 'full', end(room), drop(room), log(room, after),
  * docs(room), doc(room, path), kinds(), agents(project), folder(), exists(name), write(path, text) (makes the folders on the way),
@@ -52,6 +53,7 @@ export async function run(host, call) {
 function work(host, { argv, stdin, from, signal }) {
   const [sub, ...rest] = argv
   if (sub === undefined || sub === 'help' || sub === '--help') return { stdout: `${USAGE}\n`, code: sub === undefined ? 1 : 0 }
+  if (rest[0] === '--help') return ok(USAGE)
   const kind = from?.principal?.kind
   // The lead's tab may be gone: the person can still have the export.
   if (sub === 'export' && !from?.guest && from?.project && (kind === 'localShell' || kind === 'owner')) {
@@ -114,7 +116,7 @@ async function leading(host, me) {
 function seen(team, room, now) {
   let changed = false
   for (const m of room.members) {
-    const known = team.members[m.name]
+    const known = Object.hasOwn(team.members, m.name) ? team.members[m.name] : undefined
     if (known?.terminal === m.terminal && known.gone === undefined) continue
     if (known) delete known.gone
     team.members[m.name] = { ...known, terminal: m.terminal, coordinator: m.coordinator, at: known?.at ?? now, sessions: known?.sessions ?? [] }
@@ -156,6 +158,7 @@ async function start(host, me, { words, opts }) {
     await host.drop(room)
     throw e
   }
+  await host.show(me.project)
   return ok(joining(`made the team "${title}"`, command, self))
 }
 
@@ -164,6 +167,7 @@ const joining = (what, command, self) =>
     `${what}; join it now as its lead (the command works once, for ten minutes):`,
     command,
     ...(self.agent === 'claude' ? ['Then record your session: aloft team session "$CLAUDE_CODE_SESSION_ID"'] : []),
+    'The person can watch the team in the Team dashboard: “Show Team dashboard” in the command palette. Tell them so.',
   ].join('\n')
 
 /** Records of rooms the person has deleted go too. */
@@ -181,7 +185,7 @@ async function hire(host, me, { words, opts }, stdin) {
   // An older agentloft would start it in another folder, or without the mode, and not say so.
   if ((opts.cwd !== undefined || opts.mode !== undefined) && !host.newer) throw new Refusal(`--cwd and --mode need ${NEWER}`)
   const { team, name: by } = await leading(host, me)
-  if (team.members[name]) throw new Refusal(`this team has had a member named ${oneLine(name)}: a name stays one member’s, so pick another`)
+  if (Object.hasOwn(team.members, name)) throw new Refusal(`this team has had a member named ${oneLine(name)}: a name stays one member’s, so pick another`)
   const kickoff = kickoffText(stdin)
   const text = prompt({ title: team.title, name, lead: team.leadName, by, agent: opts.agent, coordinator: !!opts.coordinator }, kickoff)
   const kinds = await host.kinds()
@@ -330,7 +334,8 @@ async function star(host, me, { words }) {
   return ok(`${name} has a star${told === 'held' ? ' (it is told when the room delivers again)' : ''}`)
 }
 
-const kept = (dir) => `exported to ${dir}, in the export folder`
+const kept = ({ dir, lost }) =>
+  `exported to ${dir}, in the export folder${lost ? ` (without the ${lost} oldest messages: a room keeps its newest 5,000)` : ''}`
 
 async function exported(host, me, { words }, signal) {
   none(words)
@@ -356,9 +361,9 @@ async function toExport(host, me) {
 async function end(host, me, { words, opts }, signal) {
   none(words)
   const { team } = await leading(host, me)
-  const dir = opts['no-export'] ? undefined : await writeExport(host, { ...team, ended: host.now() }, await host.kickoffs.of(team.room), signal)
+  const done = opts['no-export'] ? undefined : await writeExport(host, { ...team, ended: host.now() }, await host.kickoffs.of(team.room), signal)
   await host.end(team.room)
   team.ended = host.now()
   await host.teams.save(team)
-  return ok(`${dir ? `${kept(dir)}; ` : ''}the team has ended. Its members’ tabs are still open: the person closes them`)
+  return ok(`${done ? `${kept(done)}; ` : ''}the team has ended. Its members’ tabs are still open: the person closes them`)
 }

@@ -319,3 +319,22 @@ test('a member starts in its folder and mode, and an older agentloft is not aske
   fine(await w.hire('dev-eve'))
   assert.equal(w.opened.length, 2)
 })
+
+test('an export says which messages the room had dropped, and names a folder it could not finish', async () => {
+  const w = world()
+  await w.begin()
+  w.log = [{ seq: 41, from: { kind: 'plugin' }, to: { kind: 'all' }, text: 'x', at: 1 }]
+  assert.match(fine(await w.lead('export')), /without the 40 oldest messages/)
+  const [file] = [...w.files.keys()].filter((f) => f.endsWith('team.json'))
+  assert.equal(JSON.parse(w.files.get(file)).lostMessages, 40)
+  w.failWrite = (p) => p.endsWith('log.jsonl')
+  w.docs = { 'shared/a.md': 'a' }
+  refused(await w.lead('export'), /The folder \S+ in the export folder is unfinished/)
+})
+
+test('a word of the language is a name like any other, and a command says how it is used', async () => {
+  const w = world()
+  await w.begin()
+  fine(await w.hire('constructor'))
+  assert.match(fine(await w.lead('hire', '--help')), /aloft --stdin team hire/)
+})

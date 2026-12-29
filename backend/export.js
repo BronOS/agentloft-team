@@ -21,7 +21,10 @@ async function everything(host, room, stop) {
   }
 }
 
-/** Writes the export and answers its folder's name. Throws, having said so, when it could not be finished. */
+/**
+ * Writes the export and answers `{ dir, lost }`: its folder's name, and how many of the oldest messages the room had dropped
+ * already. Throws, having said so, when it could not be finished.
+ */
 export async function writeExport(host, team, kickoffs, signal) {
   const stop = () => {
     if (signal?.aborted) throw new Refusal('the export was stopped before it was finished (a command has 30 seconds)')
@@ -31,10 +34,21 @@ export async function writeExport(host, team, kickoffs, signal) {
   const base = `${slug(team.title)}-${stamp(host.now())}`
   let dir = base
   for (let n = 2; await host.exists(dir); n++) dir = `${base}-${n}`
+  let begun = false
   const put = async (path, text) => {
     stop()
     await host.write(path, text)
+    begun = true
   }
+  try {
+    return { dir, lost: await fill(host, team, kickoffs, { dir, put, stop }) }
+  } catch (e) {
+    if (!begun) throw e
+    throw new Refusal(`${e?.message ?? e}. The folder ${dir} in the export folder is unfinished (it has no team.json)`)
+  }
+}
+
+async function fill(host, team, kickoffs, { dir, put, stop }) {
   // A room holds names a disk may not: `Plan.md` beside `plan.md`, `a` beside `a/b`, `.git/x`. Such a document goes under
   // a plain name, and `team.json` says which it was. Any other trouble meets the second write too, and stops the export.
   const renamed = {}
@@ -51,9 +65,11 @@ export async function writeExport(host, team, kickoffs, signal) {
   }
   for (const [name, text] of Object.entries(kickoffs)) if (team.members[name]) await put(`${dir}/kickoffs/${name}.md`, text)
   const log = await everything(host, team.room, stop)
+  // Messages are numbered from 1, and a room keeps its newest 5,000.
+  const lost = Math.max(0, (log[0]?.seq ?? 1) - 1)
   await put(`${dir}/log.jsonl`, log.map((m) => `${JSON.stringify({ ...m, at: new Date(m.at).toISOString() })}\n`).join(''))
-  await put(`${dir}/team.json`, `${JSON.stringify({ ...record(team, host.now()), renamedDocs: renamed }, null, 2)}\n`)
-  return dir
+  await put(`${dir}/team.json`, `${JSON.stringify({ ...record(team, host.now()), renamedDocs: renamed, lostMessages: lost }, null, 2)}\n`)
+  return lost
 }
 
 const iso = (ms) => (ms === undefined ? undefined : new Date(ms).toISOString())

@@ -78,6 +78,7 @@ Deno.test('it hires into the room, keeps the late outcome, pages the store and w
   await run(['start', 'T'])
   members.push({ name: 'lead', terminal: 1, coordinator: true, unread: 0 })
   await run(['hire', 'bob', '--agent', 'claude'], 'Go.')
+  same(asked.shift(), ['view', { view: 'dashboard', host: 'zone', key: 'dashboard', project: 'p', focus: 'none' }])
   same(asked[0], ['open', 5, { agent: 'claude', name: 'bob', coordinator: false }])
   same(stored.get('team/5').members.bob.kickoff, 'waiting')
   settle({ id: 's1', outcome: 'delivered' })

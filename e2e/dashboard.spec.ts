@@ -84,3 +84,23 @@ test('closed, it leaves nothing running: the plugin stops while its team is open
   await untilHosts(r.owner, TEAM, (hosts) => hosts.every((h) => h.state === 'absent'), 'the backend stopped')
   expect((await sync(r.owner)).rooms[0]!.ended).toBe(false)
 })
+
+test('the first team of a project puts it on the bottom strip as new, and one that the person closed stays closed', async ({ context, page }) => {
+  await signInTrusted(context, page, r.daemon)
+  await page.goto(`${r.daemon.url}/p/${r.project}`)
+  const button = inStrip(page, 'bottom', /Team dashboard/)
+  await expect(page.getByRole('tabpanel').locator('.xterm')).toBeVisible()
+  await expect(button).toHaveCount(0)
+  await r.begin()
+  // It is on the strip, marked as new, and covers nothing until it is clicked.
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await expect(button).toContainText('new')
+  await button.click()
+  await expect(dash(page).locator('.hud')).toContainText('LIVE')
+  await button.press('Delete')
+  await expect(button).toHaveCount(0)
+  expect((await r.as(r.lead, 'aloft team end --no-export')).code).toBe(0)
+  await r.begin()
+  await expect(page.getByText('Webhook retries').first()).toBeVisible()
+  await expect(button).toHaveCount(0)
+})

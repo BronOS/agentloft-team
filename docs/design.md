@@ -104,6 +104,12 @@ decides both rules: only a member this plugin opened, and never a tab the person
 
 `--mode code` took the place of a free `--env`: Claude Code's adapter knows the variable behind it, this plugin does not.
 
+## How the dashboard is found
+
+With a project's first team its button comes on the bottom strip, marked as new; it covers nothing until it is clicked. Only once a
+project: one the person closed stays closed, and “Show Team dashboard” in the command palette brings it back. (Oleg, 2026-12-29:
+somebody who installs the plugin does not know that there is a panel.)
+
 ## Order of work
 
 1. This design, approved.
@@ -120,4 +126,5 @@ decides both rules: only a member this plugin opened, and never a tab the person
 - A room the person ended, its members' tabs closed with it, is exported by the lead afterwards.
 - To check: what a Codex member can give as its session id, and what works out its cost (`plan-cost` reads Claude's only).
 - To check: whether an update of the plugin ends its open rooms, as turning it off does.
+- A room keeps its newest 5,000 messages; an export says how many older ones it lacks (`lostMessages`).
 - To check: that a big team's export fits in the 30 s a command has: a log of 5,000 messages is 50 calls.

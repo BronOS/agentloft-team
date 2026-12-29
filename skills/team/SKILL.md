@@ -18,16 +18,19 @@ tool's: that comes from the person, their skills and the kickoffs.
   [--cwd <folder>] [--mode code] < kickoff.md`: opens an agent (`claude`, `codex`) as a member and gives it the kickoff as
   its prompt. Mind the `--stdin` before `team`. `--cwd` is a folder in the project (a worktree), relative to the
   project's; `--mode code` starts Claude Code in Code Mode.
-- `aloft team fire <name>`: takes a member you hired out and closes its tab. A tab the person ever typed in, or moved into a panel, stays open.
+- `aloft team fire <name>`: takes a member you hired out and closes its tab. A tab stays open when the person
+  ever typed in it, sent its agent a text, or moved it into a panel.
 - `aloft team kickoff <name>`: sends a kickoff again that never arrived. With `--stdin` before `team`, another text.
 - `aloft team list [--json]`: the members, past ones too: tab, agent, status, unread messages, and who has no session
   recorded. `--json` has the sessions.
-- `aloft team session <id>`: records your own session id. Claude Code has it in `$CLAUDE_CODE_SESSION_ID`.
+- `aloft team session <id>`: records your own session id. Claude Code has it in `$CLAUDE_CODE_SESSION_ID`. For another
+  agent there is no known way yet: `list` then says `no session recorded`, and that is all right.
 - `aloft team mark "<label>"`: a point on the timeline, a phase that ended for example.
 - `aloft team star <name> "<reason>"`: the person's star for a member. Only when the person says so.
 - `aloft team export`: writes the documents, messages, kickoffs and the record into a new folder in the person's export
   folder. The lead can run it after the room has ended too, and the person in a shell outside agentloft.
 - `aloft team end [--no-export]`: exports, then ends the room. When the export fails, nothing ends.
+  A room keeps its newest 5,000 messages: in a very long run, export before that too.
 
 `hire`, `fire`, `kickoff`, `mark`, `star`, `export` and `end` are for coordinators.
 
@@ -38,8 +41,8 @@ tool's: that comes from the person, their skills and the kickoffs.
 - A member starts in the project's folder unless `--cwd` names another. Make the worktree first; one outside the
   project's folder is refused, so name that in the kickoff instead.
 - A name belongs to one member for the whole team, also after it is gone.
-- `list` says `kickoff waiting` until the kickoff was typed, and why when it was not. You get a message when one is
-  dropped. After a restart of agentloft one that still waited is lost without a word: `aloft team kickoff` sends it.
+- `list` says `kickoff waiting` until the kickoff was typed, and why when it was not. The lead gets a message when one
+  is dropped. After a restart of agentloft one that still waited is lost without a word: `aloft team kickoff` sends it.
 - Before you fire a member, have its report and see in `list` that its session is recorded: neither comes back.
 - `fire`, `--cwd` and `--mode` need agentloft 0.5. Before that, ask the person to remove a member in the room.
 - After `end` the members' tabs stay open. When the person ends the room themselves they can close those tabs with it:

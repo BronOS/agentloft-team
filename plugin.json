@@ -6,7 +6,7 @@
   "sdk": "^1.0",
   "scope": "app",
   "main": "backend/main.ts",
-  "description": "Lets one of your agents run a team of agents in a room: hire members from a kickoff, keep a timeline, and export the whole run to a folder you choose. The Team dashboard shows the team at work.",
+  "description": "Lets one of your agents run a team of agents in a room: hire members, keep a timeline, export the whole run, and watch it on a live dashboard. Letting members go needs agentloft 0.5 or later.",
   "author": "BronOS",
   "capabilities": {
     "files": [{ "root": "$setting:exportDir", "access": "write" }],
@@ -17,7 +17,7 @@
       {
         "name": "team",
         "summary": "Run a team of agents in a room",
-        "usage": "aloft team start \"<title>\" | hire <name> --agent <id> < kickoff.md | fire <name> | kickoff <name> | list | session <id> | mark \"<label>\" | star <name> \"<reason>\" | export | end",
+        "usage": "aloft team start \"<title>\" | hire <name> --agent <id> … < kickoff.md (as aloft --stdin team hire) | fire <name> | kickoff <name> | list | session <id> | mark \"<label>\" | star <name> \"<reason>\" | export | end",
         "stdin": true
       }
     ],
