@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="1280" height="800">
+  <title>Four lines that run into one station, a train on three of them.</title>
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#3d6fd9"/>
+      <stop offset="1" stop-color="#25409a"/>
+    </linearGradient>
+  </defs>
+  <rect width="160" height="100" fill="url(#ground)"/>
+  <g fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" opacity=".5">
+    <path d="M22 20H82L103 41H126"/>
+    <path d="M22 40H76L83 47H126"/>
+    <path d="M22 60H76L83 53H126"/>
+    <path d="M22 80H82L103 59H126"/>
+  </g>
+  <g fill="#fff">
+    <rect x="50" y="13" width="26" height="14" rx="7"/>
+    <rect x="30" y="33" width="26" height="14" rx="7"/>
+    <rect x="42" y="73" width="26" height="14" rx="7"/>
+    <rect x="118" y="28" width="20" height="44" rx="10"/>
+  </g>
+  <path d="M128 41.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8z" fill="#25409a"/>
+</svg>

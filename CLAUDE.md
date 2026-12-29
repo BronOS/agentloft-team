@@ -12,7 +12,8 @@ skills `team-lead` and `team-member`), and has only what agentloft's public plug
   there writes `index.html` after a change of the page.
 - `test/`: the commands against `world.mjs`, a fake that refuses what the daemon refuses. `test/dashboard/`: the dashboard, its page
   on a small DOM (`fake-dom.mjs`). `deno-test/`: `main.ts` against
-  a fake `ctx`. `e2e/`: a small run against a real test daemon. Commands: `README.md`.
+  a fake `ctx`. `e2e/`: a small run against a real test daemon; `e2e/pictures/`
+  makes the two pictures for Settings, with made-up data only. Commands: `README.md`.
 
 Rules:
 - A kickoff goes to its member and into the export, and is never a room document: the others would read it.

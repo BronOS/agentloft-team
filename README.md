@@ -37,3 +37,6 @@ node scripts/test.mjs e2e    # against a test daemon of that checkout, with stan
 
 For the last one build there first: `pnpm -C client build`, then
 `cargo build -p agentloft-daemon -p aloft -p stand-in-agent`. From an agentloft tab: `env -u AGENTLOFT_TOKEN`.
+
+`card.png` and `screenshot.png` are what Settings shows of the plugin. `node scripts/test.mjs pictures` makes both again, after
+a change of the dashboard's look.
