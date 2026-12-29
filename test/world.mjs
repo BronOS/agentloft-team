@@ -1,0 +1,88 @@
+// A small agentloft for the command's tests: rooms, agents, a store and an export folder, as `backend/team.js` asks for
+// them. It refuses what the daemon refuses, where a test rests on it.
+
+import { run } from '../backend/team.js'
+
+/** A value as the daemon's store gives it back: an object's keys in alphabetical order. */
+const sorted = (v) => JSON.parse(JSON.stringify(v), (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
+
+export function world() {
+  const w = {
+    at: Date.UTC(2026, 11, 29, 12, 0), rooms: [], teams: new Map(), kickoffs: new Map(), typed: [], told: [], files: new Map(),
+    folder: '/exports', outcome: { outcome: 'delivered' }, deliver: 'sent', docs: {}, log: [], failWrite: null,
+    agents: [{ terminal: 1, agent: 'claude', model: 'opus', isolated: false, status: 'busy' }],
+  }
+  let next = 10
+  let last = Promise.resolve()
+  const room = (id) => w.rooms.find((r) => r.id === id)
+  const host = {
+    now: () => (w.at += 1000),
+    alone: (work) => {
+      const mine = last.then(work)
+      last = mine.catch(() => {})
+      return mine
+    },
+    rooms: async () => structuredClone(w.rooms),
+    create: async (_project, title) => {
+      w.rooms.push({ id: next, title, ended: false, paused: false, members: [] })
+      return next++
+    },
+    invite: async (_id, name) => {
+      if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('a member’s name is lowercase letters')
+      return `aloft room join ${name}-code`
+    },
+    hire: async (id, { name, coordinator, agent }) => {
+      const terminal = next++
+      room(id).members.push({ name, coordinator, terminal, unread: 0 })
+      w.agents.push({ terminal, agent, isolated: false, status: 'waiting' })
+      return terminal
+    },
+    send: async (terminal, text) => `send-${w.typed.push({ terminal, text })}`,
+    outcome: async () => w.outcome,
+    tell: async (_id, name, text) => (w.told.push([name, text]), w.deliver),
+    end: async (id) => Object.assign(room(id), { ended: true, members: [] }),
+    drop: async (id) => void (w.rooms = w.rooms.filter((r) => r.id !== id)),
+    log: async (_id, after) => {
+      const rest = w.log.filter((m) => m.seq > after)
+      return { messages: rest.slice(0, 100), more: rest.length > 100 }
+    },
+    docs: async () => Object.keys(w.docs).map((path) => ({ path })),
+    doc: async (_id, path) => w.docs[path],
+    kinds: async () => [{ id: 'claude', label: 'Claude Code', state: 'ready' }, { id: 'codex', label: 'Codex', state: 'notSignedIn' }],
+    agents: async () => w.agents,
+    folder: async () => w.folder,
+    exists: async (name) => {
+      // The daemon answers a name in a folder that is not there with an error, not with “no”.
+      if (name.includes('/')) throw new Error('no such file or folder')
+      return [...w.files.keys()].some((p) => p.startsWith(`${name}/`))
+    },
+    write: async (path, text) => {
+      if (w.failWrite?.(path)) throw new Error('no space left')
+      if (w.files.has(path)) throw new Error('exists')
+      w.files.set(path, text)
+    },
+    teams: {
+      all: async () => structuredClone([...w.teams.values()]),
+      save: async (t) => void w.teams.set(t.room, sorted(t)),
+      forget: async (id) => (w.kickoffs.delete(id), w.teams.delete(id)),
+    },
+    kickoffs: {
+      of: async (id) => ({ ...w.kickoffs.get(id) }),
+      save: async (id, name, text) => void w.kickoffs.set(id, { ...w.kickoffs.get(id), [name]: text }),
+    },
+  }
+  w.host = host
+  w.as = (terminal, argv, { stdin, from, signal } = {}) =>
+    run(host, { argv, stdin: stdin === undefined ? null : typeof stdin === 'string' ? new TextEncoder().encode(stdin) : stdin, signal, from: from ?? { principal: { kind: 'agent', terminal }, project: 'p' } })
+  w.lead = async (...argv) => w.as(1, argv)
+  /** A team with its lead joined. */
+  w.begin = async () => {
+    const r = await w.lead('start', 'Webhook retries')
+    if (r.code) throw new Error(r.stdout)
+    w.rooms.at(-1).members.push({ name: 'lead', coordinator: true, terminal: 1, unread: 0 })
+  }
+  w.hire = (name, kickoff = 'Do it.', ...more) => w.as(1, ['hire', name, '--agent', 'claude', ...more], { stdin: kickoff })
+  w.team = () => [...w.teams.values()].at(-1)
+  w.tab = (name) => w.rooms.at(-1).members.find((m) => m.name === name).terminal
+  return w
+}

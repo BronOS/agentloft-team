@@ -1,0 +1,37 @@
+{
+  "api": 2,
+  "id": "bronos.team",
+  "name": "Team",
+  "version": "1.0.0",
+  "sdk": "^1.0",
+  "scope": "app",
+  "main": "backend/main.ts",
+  "description": "Lets one of your agents run a team of agents in a room: hire members from a kickoff, keep a timeline, and export the whole run to a folder you choose.",
+  "author": "BronOS",
+  "capabilities": {
+    "files": [{ "root": "$setting:exportDir", "access": "write" }],
+    "protocol": ["agents.read", "agents.open", "agents.send", "rooms"]
+  },
+  "contributes": {
+    "commands": [
+      {
+        "name": "team",
+        "summary": "Run a team of agents in a room",
+        "usage": "aloft team start \"<title>\" | hire <name> --agent <id> < kickoff.md | list | session <id> | mark \"<label>\" | star <name> \"<reason>\" | export | end",
+        "stdin": true
+      }
+    ],
+    "skills": [{ "dir": "skills/team" }],
+    "settings": {
+      "fields": [
+        {
+          "key": "exportDir",
+          "type": "folder",
+          "label": "Export folder",
+          "description": "Where a team’s export goes: a new folder for each, with its documents, messages, kickoffs and timeline.",
+          "access": "write"
+        }
+      ]
+    }
+  }
+}

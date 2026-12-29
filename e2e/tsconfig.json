@@ -1,0 +1,10 @@
+{
+  "extends": "../../agentloft/client/tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "types": ["node"],
+    "typeRoots": ["../../agentloft/client/node_modules/@types"],
+    "paths": { "@playwright/test": ["../../agentloft/client/node_modules/@playwright/test"] }
+  },
+  "include": ["*.ts"]
+}
