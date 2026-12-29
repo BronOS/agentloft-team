@@ -263,6 +263,8 @@ export function createView(root, api) {
     C.badgeShape(C.svg('g', { class: 'badge-in' }, bob), m.status, g.tight ? Math.max(4.5, Math.min(6, g.rowH / 2 - 0.5)) : 7, { glyph: !g.tight })
     p.ts = ts
     const s = simOf(p)
+    // One who left fades. A redraw makes the train anew, so its fade goes on from where it was.
+    if (m.status === 'left') p.tr.style.animationDelay = (s.leftAt ??= api.now()) - api.now() + 'ms'
     // Starred stations: where the train was when each star came (kept), else the line's stations in turn.
     const marks = Math.min(m.stars || 0, STAR_MARKS)
     while (s.starAt.length < marks) s.starAt.push(stops.length > 1 ? stops[Math.min(stops.length - 1, s.starAt.length + 1)] / hz : 0)
@@ -337,6 +339,11 @@ export function createView(root, api) {
         s.status = p.m.status
         s.dwell = 0
         if (moving()) { if (p.m.status === 'working' && s.pos > p.hz + 2) s.dir = -1; s.goal = goalOf(p, s) } else snap(p)
+      } else if (p.m.status !== 'working') {
+        // Another's hire, leave or change of state moves the platforms: the train follows its own.
+        const there = s.pos === s.goal
+        s.goal = goalOf(p, s)
+        if (there && !moving()) s.pos = s.goal
       }
       if (s.pos > p.path.len) s.pos = p.path.len
     }

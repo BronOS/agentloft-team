@@ -4,7 +4,7 @@
 // A page shows one team of its own project. While one is seen, its project has a desk here: the teams' records, their rooms,
 // the agents' states and the newest messages of the room on show. A desk with an open team watches the agents and asks the
 // rooms once a second, for agentloft tells a plugin nothing of its rooms by itself. With no page seen there is no desk, no
-// watch and no timer, so the plugin can stop.
+// watch and no timer; once every page is closed the plugin can stop.
 //
 // A page gets who sent whom a message, never what it says, and nothing of a star but the count. A guest gets nothing.
 
@@ -21,12 +21,13 @@ export const statusOf = (s) => (Object.hasOwn(STATUS, s) ? STATUS[s] : 'unknown'
 
 const isOwner = (from) => from.principal.kind === 'owner' && from.guest === undefined
 
-/** The team a page shows: the person's own pick; else the one it shows already while that is open; else the newest open one, or the newest. */
+/** The team a page shows: the person's own pick; else the one it shows already while that is open; else the newest open one, the one it
+ *  shows, or the newest. */
 export function pick(teams, chosen, now) {
   const has = (room) => teams.find((t) => t.room === room)
   if (has(chosen)) return chosen
   if (has(now) && !has(now).ended) return now
-  return (teams.find((t) => !t.ended) ?? teams[0])?.room ?? null
+  return (teams.find((t) => !t.ended) ?? has(now) ?? teams[0])?.room ?? null
 }
 
 /** A team as the page draws it, from its record, its room and the agents of the project. */
@@ -100,7 +101,10 @@ export function dashboard(host) {
   function anew(seat) {
     seat.stop?.()
     Object.assign(seat, { sent: null, next: 0, stop: null })
-    if (!desks.has(seat.project)) desks.set(seat.project, { project: seat.project, records: [], stale: true, rooms: [], agents: [], tails: new Map(), watch: null, stop: null, busy: false, again: false, ready: false, failed: false, open: true })
+    const desk = desks.get(seat.project)
+    // At once: a push may come before the look below is done.
+    if (desk?.ready) seat.room = pick(summaries(desk), seat.chosen, seat.room)
+    if (!desk) desks.set(seat.project, { project: seat.project, records: [], stale: true, rooms: [], agents: [], tails: new Map(), watch: null, stop: null, busy: false, again: false, ready: false, failed: false, open: true })
     void look(desks.get(seat.project))
   }
   function close(desk) {
@@ -164,6 +168,7 @@ export function dashboard(host) {
     const live = rooms.some((r) => !r.ended)
     if (live && !desk.watch) await watch(desk)
     else if (!live) unwatch(desk)
+    if (!desk.open) return
     const teams = summaries(desk)
     for (const seat of seen(desk.project)) seat.room = pick(teams, seat.chosen, seat.room)
     const onShow = new Set(seen(desk.project).map((s) => s.room))
@@ -182,14 +187,16 @@ export function dashboard(host) {
     const tail = desk.tails.get(room.id)
     if (!tail) {
       const { messages } = await host.log(room.id)
-      desk.tails.set(room.id, { upTo: messages.at(-1)?.seq ?? 0, items: [] })
+      desk.tails.set(room.id, { upTo: messages.at(-1)?.seq ?? 0, lost: 0, items: [] })
       return
     }
     for (let more = true; more && desk.open;) {
       const got = await host.log(room.id, tail.upTo)
       if (!got.messages.length) return
       tail.upTo = got.messages.at(-1).seq
-      tail.items = [...tail.items, ...got.messages.map((m) => sendOf(m, names)).filter(Boolean)].slice(-SENDS)
+      const all = [...tail.items, ...got.messages.map((m) => sendOf(m, names)).filter(Boolean)]
+      tail.lost = all.at(-SENDS - 1)?.seq ?? tail.lost
+      tail.items = all.slice(-SENDS)
       more = got.more
     }
   }
@@ -201,7 +208,7 @@ export function dashboard(host) {
     })
 
   function push(desk) {
-    if (!desk.ready) return
+    if (!desk.open || !desk.ready) return
     for (const seat of seen(desk.project)) {
       if (seat.stop) continue
       const wait = seat.next - host.now()
@@ -218,12 +225,13 @@ export function dashboard(host) {
     const message = {
       type: 'dash', view: picked, teams: summaries(desk), room: record && room ? seat.room : null,
       team: record && room ? teamState(record, room, desk.agents) : null,
-      sends: desk.tails.get(seat.room) ?? { upTo: 0, items: [] },
+      sends: desk.tails.get(seat.room) ?? { upTo: 0, lost: 0, items: [] },
     }
     const text = JSON.stringify(message)
     if (text === seat.sent) return
     Object.assign(seat, { sent: text, next: host.now() + PUSH_MS })
-    say(seat, message)
+    // The times in it are this computer's, and the page's clock may be another's. Not part of what is compared.
+    say(seat, { ...message, now: host.now() })
   }
   function say(seat, message) {
     // A page that has just gone.
@@ -235,8 +243,9 @@ export function dashboard(host) {
     if (!isOwner(page.from) || !seat || m === null || typeof m !== 'object') return
     switch (m.type) {
       case 'hello':
-        // A page that outlived this backend's last run still knows the team the person picked.
-        seat.chosen ??= m.room
+        // A page that outlived this backend's last run still knows the team the person picked, and the one it shows.
+        seat.chosen = m.room ?? seat.chosen
+        if (typeof m.shown === 'number') seat.room = m.shown
         if (seat.page.shown) anew(seat)
         return
       case 'team':

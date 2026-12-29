@@ -518,3 +518,47 @@ test('tank and garden: roster rows are kept by key through a status change and a
     }
   }
 })
+
+test('tank and garden: a message in flight goes on through a hire, a leave, a star and a resize, and ends when its receiver is dropped', T, () => {
+  for (const [mod, cls] of [[tank, '.t-flight'], [garden, '.g-flight']]) {
+    for (const [w, h] of [[1400, ROOT_H[2]], [800, ROOT_H[1]]]) {
+      const v = mount(mod)
+      try {
+        const where = cls + ' ' + w
+        let m = model(crew(w === 800 ? 10 : 4))
+        v.show(m, w, h)
+        const top = () => v.root.querySelectorAll('svg').at(-1)
+        const at = (el) => (el.getAttribute('transform') || '').match(/[-\d.]+/g).map(Number)
+        v.view.fly('dev-a#1', 'dev-b#2')
+        v.view.fly('dev-a#1', 'dev-c#3')
+        const [one, other] = v.root.querySelectorAll(cls)
+        v.env.clock.advance(300)
+        m = { ...m, crew: [...m.crew, { key: 'new#99', name: 'new', status: 'starting', lead: false, stars: 0, ageMs: null }] }
+        v.view.layout(m)
+        assert.ok(top().contains(one) && top().contains(other), 'in the new drawing, ' + where)
+        const before = at(one)
+        v.env.clock.advance(100)
+        assert.notDeepEqual(at(one), before, 'still flying, ' + where)
+        m = { ...m, crew: m.crew.map((c) => (c.key === 'dev-d#4' ? { ...c, status: 'idle' } : c)) }
+        v.view.status(m, 'dev-d#4')
+        v.view.star({ ...m, crew: m.crew.map((c) => (c.key === 'dev-d#4' ? { ...c, stars: 1 } : c)) }, 'dev-d#4')
+        v.view.resize(w - 10, h)
+        assert.ok(top().contains(one) && top().contains(other), where)
+        m = { ...m, crew: m.crew.filter((c) => c.key !== 'dev-c#3') }
+        v.view.layout(m)
+        assert.ok(top().contains(one) && !v.root.contains(other), 'only the one to who is gone ends, ' + where)
+        v.env.clock.advance(2000)
+        assert.equal(v.root.querySelectorAll(cls).length, 0, 'landed, ' + where)
+        assert.equal(v.env.clock.live().raf, mod === tank ? 1 : 0)
+        v.view.fly('dev-a#1', 'dev-b#2')
+        v.view.build(m)
+        assert.equal(v.root.querySelectorAll(cls).length, 0, 'a build starts from nothing in the air, ' + where)
+        v.view.fly('dev-a#1', 'dev-b#2')
+        v.view.team({ ...m, state: 'paused' })
+        assert.equal(v.root.querySelectorAll(cls).length, 0, 'paused, ' + where)
+      } finally {
+        v.done()
+      }
+    }
+  }
+})

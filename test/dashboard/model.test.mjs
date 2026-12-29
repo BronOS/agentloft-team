@@ -56,10 +56,16 @@ test('a send is told once, between members of the team only, never to its sender
   assert.deepEqual(f.apply(team(), ring(14, send(14, 'lead', ['ana']))).events, [])
 })
 
-test('a full ring all newer than the cursor may have lost some, and says so', () => {
-  const many = Array.from({ length: M.SENDS_RING }, (_, i) => send(20 + i, 'ana', ['bo']))
-  assert.equal(fed().apply(team(), ring(40, ...many)).overflow, true)
-  assert.equal(fed(team(), ring(20)).apply(team(), ring(40, ...many)).overflow, false)
+test('sends the backend had to drop since the last state are said to be missing; a full list with none lost is not', () => {
+  const many = Array.from({ length: 20 }, (_, i) => send(20 + i, 'ana', ['bo']))
+  assert.equal(fed().apply(team(), ring(40, ...many)).overflow, false)
+  assert.equal(fed(team(), ring(10)).apply(team(), { ...ring(40, ...many), lost: 11 }).overflow, true)
+  assert.equal(fed(team(), ring(20)).apply(team(), { ...ring(40, ...many), lost: 19 }).overflow, false, 'lost before the last state')
+})
+
+test('the last message of or to a member who is gone in the same push is still told', () => {
+  const r = fed().apply(team({ members: [lead(), mem('ana')] }), ring(12, send(11, 'bo', ['ana']), send(12, 'lead', ['bo']), send(13, 'bo', ['nobody'])))
+  assert.deepEqual(types(r), ['send', 'send', 'leave'])
 })
 
 test('another team, a reconnect or the page seen again is a baseline: nothing is told', () => {

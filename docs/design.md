@@ -58,7 +58,8 @@ their look. It shows the team and changes nothing in it: no record is written, b
 
 - **Opening it:** the command “Show Team dashboard” in the palette. agentloft puts a panel up by itself only for the plugins that are on
   from the start, so the person opens this one once; then it stays where it is.
-- **Which teams:** those of the panel's own project, since a view belongs to one. The newest open one, or the one picked in the panel.
+- **Which teams:** those of the panel's own project, since a view belongs to one. The one picked in the panel, else the newest
+  open one. The team on show stays while it is open, and also after its end while no other is open.
 - **A state** is agentloft's own, with its own word, and always a shape and a word as well as a colour:
 
   | agentloft | on the page | shape |
@@ -73,10 +74,12 @@ their look. It shows the team and changes nothing in it: no record is written, b
 
   An ended team's crew is drawn idle.
 - **What goes to the page** (`backend/dashboard.js`; the messages are in the head of `views/dashboard/shell.js`): the members by hire,
-  their state, model, effort and count of stars, and who sent whom a message. Never what a message or a star's reason says.
+  their state, model, effort and count of stars, who sent whom a message, and the backend's time, for the page's clock may be another
+  computer's. Never what a message or a star's reason says.
 - **When it works:** while a page is seen. Then the project's agents are watched and, since agentloft tells a plugin nothing of its rooms by
   itself, the rooms are asked once a second while a team is open. A page is told at most once a second, and only what changed. With no
-  page seen there is no watch and no timer, so the plugin stops as before.
+  page seen there is no watch and no timer. An open page holds the plugin's backend also while it is hidden (agentloft counts pages, not
+  what is seen), so the plugin stops only once every dashboard is closed.
 - **The snapshot is the truth:** all that lasts is drawn from the newest push, and an event (an envelope, a pop) only decorates it. So a page
   seen again starts from what is, and replays nothing. Nothing moves with less motion asked for, nor in a page that is hidden.
 - **A click on a member** shows its tab, in the window of the click.

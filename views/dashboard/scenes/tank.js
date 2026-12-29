@@ -350,7 +350,6 @@ export function createView(root, api) {
 
   // ---- the whole view, from the model ----
   function draw() {
-    flights.length = 0
     // Everything but the roster goes: its box is handed back to C.roster, which keeps its rows by key (a focused row
     // keeps the keyboard through a redraw).
     for (const c of [...root.children]) if (c !== rosterEl) root.removeChild(c)
@@ -369,6 +368,12 @@ export function createView(root, api) {
     }
     top = svg('svg', { class: 'tank', width: r2(sc.width), height: size.h }, root)
     const fishLayer = drawArt(top, sc)
+    // A message in flight goes on in the new drawing, unless one of its two is gone.
+    for (const fl of flights.splice(0)) {
+      if (![fl.from, fl.to].every((k) => crew.some((m) => m.key === k))) continue
+      fxArt.appendChild(fl.g)
+      flights.push(fl)
+    }
     memberLayer = svg('g', { class: 't-members' }, top)
     fxPx = svg('g', { class: 't-fxpx' }, top)
     const keys = new Set(crew.map((c) => c.key))
@@ -571,6 +576,7 @@ export function createView(root, api) {
   return {
     build(m) {
       model = m
+      flights.length = 0
       draw()
     },
     layout(m) {
@@ -603,7 +609,7 @@ export function createView(root, api) {
       svg('rect', { x: -5, y: -3.5, width: 10, height: 7, rx: 1 }, g)
       svg('path', { d: 'M -5 -3.5 L 0 0.5 L 5 -3.5' }, g)
       g.setAttribute('transform', 'translate(' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ')')
-      flights.push({ a, to: toKey, t: 0, g })
+      flights.push({ a, from: fromKey, to: toKey, t: 0, g })
     },
     got(key) {
       const f = fish.get(key)

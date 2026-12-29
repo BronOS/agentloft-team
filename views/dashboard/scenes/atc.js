@@ -214,11 +214,12 @@ export function createView(root, api) {
   const bg = C.svg('rect', { class: 'atc-bg', x: 0, y: 0 }, svgEl)
   const artStatic = C.svg('g', {}, svgEl)
   const artDyn = C.svg('g', {}, svgEl)
+  /** The radio calls: a layer that no draw clears, for one put in again would start its animation again. */
+  const artFx = C.svg('g', {}, svgEl)
   const boardG = C.svg('g', { class: 'atc-board' }, svgEl)
   const tagsG = C.svg('g', {}, svgEl)
   const fxG = C.svg('g', {}, svgEl)
   let planesG = null
-  let artFx = null
 
   const reduced = () => !!api.reduced()
   const moving = () => running && !reduced() && model.state === 'live' && model.crew.length > 0
@@ -310,7 +311,7 @@ export function createView(root, api) {
     }
 
     C.clear(artDyn)
-    artDyn.setAttribute('transform', 'translate(0 ' + g.oy.toFixed(2) + ') scale(' + g.s.toFixed(4) + ')')
+    for (const el of [artDyn, artFx]) el.setAttribute('transform', 'translate(0 ' + g.oy.toFixed(2) + ') scale(' + g.s.toFixed(4) + ')')
     const gatew = Math.max(150, Math.max(1, n) * 26)
     const gate0 = g.towerX - 30 - gatew
     const r0 = g.boardU + 176
@@ -324,7 +325,6 @@ export function createView(root, api) {
     C.svg('rect', { class: 'terminal', x: gate0, y: ART.ground + 2, width: gatew, height: 14, rx: 2 }, artDyn)
     if (g.s >= 0.8) C.svg('text', { class: 'atc-tag', x: gate0 + gatew / 2, y: ART.ground + 27, 'font-size': (9 / g.s).toFixed(2) }, artDyn).textContent = 'GATES'
     planesG = C.svg('g', {}, artDyn)
-    artFx = C.svg('g', {}, artDyn)
 
     // The strips are kept across draws (redrawn inside): a strip with the keyboard focus must not be replaced.
     for (const el of [...boardG.children]) if (!el.hasAttribute('data-member')) el.remove()
@@ -625,8 +625,11 @@ export function createView(root, api) {
     },
     layout(m) {
       model = m
+      const was = [...parts.keys()].join()
       draw()
-      placeNew()
+      // A place goes by the order in the crew. Where nothing moves nobody flies to a new one, so all are put there.
+      if (!moving() && [...parts.keys()].join() !== was) snapAll()
+      else placeNew()
       step(0)
       // The crew may have grown from empty: the loop stopped itself then, so start it again.
       startLoop()
@@ -648,6 +651,7 @@ export function createView(root, api) {
       model = m
       draw()
       placeNew()
+      if (!moving()) C.clear(artFx)
       if (m.state === 'ended') { snapAll(); for (const el of svgEl.querySelectorAll('[data-fx]')) el.remove() }
       step(0)
       if (moving()) startLoop()
@@ -683,6 +687,8 @@ export function createView(root, api) {
     resize(w, h) {
       size = { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) }
       draw()
+      // The planes jump to their places, away from the ends of a call.
+      C.clear(artFx)
       snapAll()
       step(0)
     },

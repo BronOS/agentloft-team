@@ -26,6 +26,7 @@ function world() {
     rooms: async (project) => (asked('rooms'), structuredClone(w.rooms.filter((r) => r.project === project))),
     log: async (room, after) => {
       asked('log')
+      await w.hold
       const all = w.logs[room] ?? []
       const messages = after === undefined ? all.slice(-3) : all.filter((m) => m.seq > after).slice(0, 3)
       return { messages, more: after !== undefined && messages.length > 0 && messages.at(-1).seq < (all.at(-1)?.seq ?? 0) }
@@ -104,7 +105,7 @@ test('a page seen gets the team: hire order, states, models, a count of stars, a
   await w.see(p, true)
   assert.equal(p.got.length, 1)
   assert.deepEqual(p.got[0], {
-    type: 'dash', view: 'atc', teams: [{ room: 5, title: 'Run', paused: false, ended: false }], room: 5,
+    type: 'dash', now: 1000, view: 'atc', teams: [{ room: 5, title: 'Run', paused: false, ended: false }], room: 5,
     team: {
       room: 5, title: 'Run', started: 50, paused: false, ended: false, endedAt: null,
       members: [
@@ -113,7 +114,7 @@ test('a page seen gets the team: hire order, states, models, a count of stars, a
         { key: 'bo', name: 'bo', coordinator: false, status: 'waiting', stars: 0, hiredAt: 300, model: 'opus', effort: 'high' },
       ],
     },
-    sends: { upTo: 1, items: [] },
+    sends: { upTo: 1, lost: 0, items: [] },
   })
 })
 
@@ -171,15 +172,16 @@ test('a message is told by who and whom, once, and never by what it says; the pl
   w.say(5, 1, 'bo', 'ana')
   const p = page()
   await w.see(p, true)
-  assert.deepEqual(p.got[0].sends, { upTo: 1, items: [] }, 'nothing old')
+  assert.deepEqual(p.got[0].sends, { upTo: 1, lost: 0, items: [] }, 'nothing old')
   w.say(5, 2, 'lead', 'all')
   w.say(5, 3, 'ana', 'bo')
   w.logs[5].push({ seq: 4, from: { kind: 'plugin' }, to: { kind: 'member', name: 'bo' }, text: SECRET }, { seq: 5, from: { kind: 'member', name: 'bo' }, to: { kind: 'plugin' }, text: SECRET }, { seq: 6, from: { kind: 'system' }, to: { kind: 'all' }, text: SECRET })
   await w.pass(1000)
-  assert.deepEqual(p.got.at(-1).sends, { upTo: 6, items: [{ seq: 2, from: 'lead', to: ['ana', 'bo'] }, { seq: 3, from: 'ana', to: ['bo'] }] })
+  assert.deepEqual(p.got.at(-1).sends, { upTo: 6, lost: 0, items: [{ seq: 2, from: 'lead', to: ['ana', 'bo'] }, { seq: 3, from: 'ana', to: ['bo'] }] })
   for (let i = 7; i < 40; i++) w.say(5, i, 'ana', 'bo')
   await w.pass(1000)
-  assert.deepEqual([p.got.at(-1).sends.upTo, p.got.at(-1).sends.items.length], [39, SENDS])
+  const { upTo, lost, items } = p.got.at(-1).sends
+  assert.deepEqual([upTo, lost, items.length, items[0].seq], [39, 19, SENDS, 20], 'the newest, and the last one that had to go')
   assert.doesNotMatch(JSON.stringify(p.got), /text of|private reason/)
 })
 
@@ -191,6 +193,7 @@ test('pushes: at most one a second, the last state told, and none when nothing c
   assert.equal(p.got.length, 1, 'nothing changed')
   await w.states(agent(1, 'waiting'), agent(2, 'busy'), agent(3, 'waiting'))
   assert.equal(p.got.length, 2, 'the first change at once')
+  assert.equal(p.got[1].now, 6000, 'the backend’s own time goes with it')
   for (const s of ['waiting', 'busy', 'needsYou', 'exited']) await w.states(agent(1, 'waiting'), agent(2, s), agent(3, 'waiting'))
   assert.equal(p.got.length, 2)
   await w.pass(999)
@@ -256,9 +259,11 @@ test('several teams: the newest open one, the person’s pick at once and kept, 
   assert.equal(p.got.at(-1).room, 5, 'a pick stays, ended too')
 })
 
-test('pick: the person’s, else the one shown while open, else the newest open one, else the newest', () => {
+test('pick: the person’s, else the one shown while open, else the newest open one, else the one shown, else the newest', () => {
   const teams = [{ room: 3, ended: true }, { room: 2, ended: false }, { room: 1, ended: false }]
   assert.deepEqual([pick(teams, 1, 2), pick(teams, 9, 1), pick(teams, null, 3), pick(teams, null, null), pick(teams.slice(0, 1), null, null), pick([], 1, 1)], [1, 1, 2, 2, 3, null])
+  const over = [{ room: 3, ended: true }, { room: 1, ended: true }]
+  assert.deepEqual([pick(over, null, 1), pick(over, null, 9)], [1, 3])
 })
 
 test('a page that says hello anew keeps the team it had picked', async () => {
@@ -267,6 +272,65 @@ test('a page that says hello anew keeps the team it had picked', async () => {
   await w.see(p, true)
   await w.tell(p, { type: 'hello', room: 5 })
   assert.equal(p.got.at(-1).room, 5)
+  await w.tell(p, { type: 'hello', room: 6 })
+  assert.equal(p.got.at(-1).room, 6, 'its newest pick, when the word of it was lost')
+  await w.tell(p, { type: 'hello', room: null })
+  assert.equal(p.got.at(-1).room, 6)
+})
+
+test('the team on show ends and none is open: it stays on show, though another began later', async () => {
+  const w = team(team(world()), { room: 6, title: 'Newer', started: 60 })
+  w.rooms[1].ended = true
+  const p = page()
+  await w.see(p, true)
+  assert.equal(p.got[0].room, 5)
+  w.rooms[0].ended = true
+  await w.pass(2000)
+  assert.deepEqual([p.got.at(-1).room, p.got.at(-1).team.ended], [5, true])
+})
+
+test('another team picked: what an agent does meanwhile is told of the new team, not of the old', async () => {
+  const w = team(team(world()), { room: 6, title: 'Newer', started: 60 })
+  const p = page()
+  await w.see(p, true)
+  assert.equal(p.got.at(-1).room, 6)
+  const before = p.got.length
+  const told = w.dash.message({ type: 'team', room: 5 }, p)
+  for (const { handler } of w.watches.keys()) handler([agent(1, 'waiting')])
+  await told
+  await settled()
+  assert.deepEqual([...new Set(p.got.slice(before).map((m) => m.room))], [5])
+})
+
+test('a backend started again keeps the team the page had on show, though a newer one is open', async () => {
+  const w = team(team(world()), { room: 6, title: 'Newer', started: 60 })
+  const p = page()
+  await w.see(p, true)
+  await w.tell(p, { type: 'hello', room: null, shown: 5 })
+  assert.equal(p.got.at(-1).room, 5)
+  await w.tell(p, { type: 'hello', room: null, shown: null })
+  assert.equal(p.got.at(-1).room, 5, 'a page that shows none yet changes nothing')
+  await w.tell(p, { type: 'hello', room: null, shown: 99 })
+  assert.equal(p.got.at(-1).room, 6)
+})
+
+test('a page hidden while its team was asked about and seen again at once: the old question tells it nothing', async () => {
+  const w = team(world())
+  const p = page()
+  await w.see(p, true)
+  let answer
+  w.hold = new Promise((r) => (answer = r))
+  await w.pass(1000)
+  await w.see(p, false)
+  w.hold = null
+  w.rooms[0].title = w.records[0].title = 'Later'
+  await w.see(p, true)
+  const n = p.got.length
+  answer()
+  await settled()
+  await w.pass(1000)
+  assert.equal(p.got.length, n)
+  assert.equal(p.got.at(-1).team.title, 'Later')
 })
 
 test('the choice of view is kept and told to every page; an unknown one is neither', async () => {

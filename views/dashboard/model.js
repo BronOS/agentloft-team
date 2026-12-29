@@ -16,8 +16,6 @@ export const LEAVE_MS = 1700
 export const FAN_MS = 80
 /** The pacer: flights in the air at once, the least time between two starts, the queue's length. */
 export const PACE = { air: 6, gapMs: 250, queue: 8 }
-/** The backend keeps at most this many recent sends; a full ring all newer than the cursor may have lost some. */
-export const SENDS_RING = 20
 export const STATUSES = ['working', 'waiting', 'needs-permission', 'idle', 'starting', 'left', 'closed', 'unknown']
 
 /** A pushed pick as a key: anything unknown reads as the default (it never becomes a URL as given). */
@@ -29,7 +27,7 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const starsOf = (m) => Math.max(0, Math.floor(num(m.stars) ?? 0))
 const membersOf = (team) => (Array.isArray(team.members) ? team.members.filter((m) => isObj(m) && isStr(m.key) && isStr(m.name)) : [])
 
-/** The send ring's items, oldest first, one per seq. */
+/** The items of the backend's newest sends, oldest first, one per seq. */
 function sendItems(sends) {
   const items = isObj(sends) && Array.isArray(sends.items) ? sends.items.filter((i) => isObj(i) && num(i.seq) !== null) : []
   return [...new Map(items.map((i) => [i.seq, i])).values()].sort((a, b) => a.seq - b.seq)
@@ -72,12 +70,14 @@ export function createFeed() {
       const events = []
       for (const m of next.members.values()) if (!prev.members.has(m.key)) events.push({ type: 'arrive', key: m.key, name: m.name })
       // Sends newer than the cursor, oldest first, between two members of the team.
-      const items = sendItems(sends)
-      const fresh = items.filter((i) => i.seq > cursor)
-      for (const i of fresh) {
-        const to = Array.isArray(i.to) ? [...new Set(i.to)].filter((n) => n !== i.from && next.members.has(n)) : []
-        if (next.members.has(i.from) && to.length > 0) events.push({ type: 'send', seq: i.seq, from: i.from, to })
+      // One who left since is still drawn on its way out, so its last message is told too.
+      const known = (n) => next.members.has(n) || prev.members.has(n)
+      for (const i of sendItems(sends).filter((s) => s.seq > cursor)) {
+        const to = Array.isArray(i.to) ? [...new Set(i.to)].filter((n) => n !== i.from && known(n)) : []
+        if (known(i.from) && to.length > 0) events.push({ type: 'send', seq: i.seq, from: i.from, to })
       }
+      // The backend keeps the newest few: were any newer than the cursor dropped?
+      const overflow = (num(sends?.lost) ?? 0) > cursor
       cursor = Math.max(cursor, sendsTop(sends))
       const both = [...next.members.values()].filter((m) => prev.members.has(m.key)).map((m) => [prev.members.get(m.key), m])
       for (const [p, m] of both) if (m.stars > p.stars) events.push({ type: 'star', key: m.key, name: m.name })
@@ -87,7 +87,7 @@ export function createFeed() {
         for (const p of prev.members.values()) if (!next.members.has(p.key)) events.push({ type: 'leave', key: p.key, name: p.name, member: p.row })
         if (prev.paused !== next.paused) events.push({ type: 'team', what: next.paused ? 'pause' : 'resume' })
       } else if (!prev.ended) events.push({ type: 'team', what: 'end' })
-      return { snap: team, events, overflow: items.length >= SENDS_RING && fresh.length === items.length, baseline: false }
+      return { snap: team, events, overflow, baseline: false }
     },
   }
 }

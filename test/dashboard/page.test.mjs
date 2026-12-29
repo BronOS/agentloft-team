@@ -37,7 +37,10 @@ async function page({ reduced = false, views = M.VIEW_KEYS } = {}) {
   let hear, again
   p.shell = S.createShell({
     document: env.document,
-    view: { post: async (m) => void p.posts.push(m), request: (m) => (p.asked.push(m), p.answer(m)), onMessage: (f) => (hear = f), onReconnect: (f) => (again = f) },
+    view: { post: async (m) => {
+      if (p.refuse) throw new Error(p.refuse)
+      p.posts.push(m)
+    }, request: (m) => (p.asked.push(m), p.answer(m)), onMessage: (f) => (hear = f), onReconnect: (f) => (again = f) },
     load: (key) => (views.includes(key) ? Promise.resolve(scene(key)) : new Promise((done, fail) => (p.loads[key] = { done, fail }))),
     clock: { ...env.clock, wall: () => WALL },
     matchMedia: env.window.matchMedia,
@@ -109,7 +112,7 @@ test('the last event says who did what; a plain change of state is not worth a l
 })
 
 paged('it says hello; a push draws the HUD and builds the kept scene', {}, async (p) => {
-  assert.deepEqual(p.posts, [{ type: 'hello', room: null }])
+  assert.deepEqual(p.posts, [{ type: 'hello', room: null, shown: null }])
   assert.equal(p.shell.els.line.hidden, true, 'nothing is said before the backend spoke')
   await p.send(dash())
   assert.equal(p.shell.viewKey, 'atc')
@@ -141,10 +144,46 @@ paged('two teams: a select, made once and changed in place; a pick is told, and 
   p.env.clock.advance(1000)
   assert.equal(sel.value, '5', 'a tick does not take the pick back')
   p.reconnect()
-  assert.deepEqual(p.posts.slice(1), [{ type: 'team', room: 5 }, { type: 'hello', room: 5 }])
+  assert.deepEqual(p.posts.slice(1), [{ type: 'team', room: 5 }, { type: 'hello', room: 5, shown: 5 }])
   await p.send(dash())
   assert.equal(p.shell.els.h.teamBox.querySelector('select'), null, 'one team: its name as text')
   assert.equal(p.shell.els.h.teamBox.textContent, 'Run 8')
+})
+
+paged('a team picked here: a push of the old one already on its way does not take it back; one picked team that is gone does', {}, async (p) => {
+  const two = [summary({ room: 6, title: 'Other' }), summary()]
+  const other = (over) => dash({ teams: two, room: 6, team: team({ room: 6, title: 'Other' }), ...over })
+  await p.send(other())
+  const sel = p.shell.els.h.teamBox.querySelector('select')
+  sel.value = '5'
+  sel.dispatchEvent(D.event('change'))
+  await p.send(other({ team: team({ room: 6, title: 'Other', paused: true }) }))
+  assert.equal(sel.value, '5')
+  await p.send(dash({ teams: two }))
+  assert.deepEqual([sel.value, p.shell.model.title], ['5', 'Run 8'])
+  await p.send(other({ teams: [two[0], summary({ room: 7 })] }))
+  assert.equal(sel.value, '6', 'the picked team is no more')
+})
+
+paged('a pick that could not be told is taken back, and says why', {}, async (p) => {
+  const two = [summary({ room: 6, title: 'Other' }), summary()]
+  const other = dash({ teams: two, room: 6, team: team({ room: 6 }) })
+  await p.send(other)
+  const sel = p.shell.els.h.teamBox.querySelector('select')
+  p.refuse = 'not now'
+  sel.value = '5'
+  sel.dispatchEvent(D.event('change'))
+  await settled()
+  assert.equal(sel.value, '6')
+  assert.match(p.hud(), /not now/)
+})
+
+paged('the time and the ages go by the backend’s clock, however wrong this computer’s is', {}, async (p) => {
+  const ahead = 3_600_000
+  const members = [lead({ hiredAt: WALL + ahead - 60_000 }), mem('ana', 'working', { hiredAt: WALL + ahead - 30_000 })]
+  await p.send(dash({ now: WALL + ahead, team: team({ started: WALL + ahead - 65_000, members }) }))
+  assert.match(p.hud(), /T\+ 1m 05s/)
+  assert.deepEqual(p.shell.model.crew.map((c) => c.ageMs), [60_000, 30_000])
 })
 
 paged('a scene loads by a known key only; one that cannot load says so, and a refusal leaves that line', { views: [] }, async (p) => {

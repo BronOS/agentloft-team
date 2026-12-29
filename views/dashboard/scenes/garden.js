@@ -386,7 +386,6 @@ export function createView(root, api) {
 
   // ---- the whole view, from the model ----
   function draw() {
-    stopFlights()
     // Everything but the roster goes: its box is handed back to C.roster, which keeps its rows by key (a focused row
     // keeps the keyboard through a redraw).
     for (const c of [...root.children]) if (c !== rosterEl) root.removeChild(c)
@@ -404,6 +403,12 @@ export function createView(root, api) {
     }
     top = svg('svg', { class: 'garden', width: r2(sc.width), height: size.h }, root)
     drawArt(top, sc)
+    // A message in flight goes on in the new drawing, unless one of its two is gone.
+    for (const fl of flights.splice(0)) {
+      if (![fl.from, fl.to].every((k) => model.crew.some((m) => m.key === k))) continue
+      fxArt.appendChild(fl.g)
+      flights.push(fl)
+    }
     memberLayer = svg('g', { class: 'g-members' }, top)
     fxPx = svg('g', { class: 'g-fxpx' }, top)
     const fs = Math.max(11, r2(14 * sc.s))
@@ -479,7 +484,7 @@ export function createView(root, api) {
     for (let i = flights.length - 1; i >= 0; i--) {
       const fl = flights[i]
       const t = Math.min(1, (now - fl.t0) / FLIGHT_MS)
-      const b = at(fl.to) || fl.b0
+      const b = at(fl.to)
       const a = fl.a
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
       const c = { x: (a.x + b.x) / 2, y: Math.max(14, Math.min(a.y, b.y) - 30) }
@@ -527,6 +532,7 @@ export function createView(root, api) {
   return {
     build(m) {
       model = m
+      stopFlights()
       draw()
     },
     layout(m) {
@@ -574,7 +580,7 @@ export function createView(root, api) {
       const g = effect(svg('g', { class: 'g-flight', transform: 'translate(' + r2(a.x) + ' ' + r2(a.y) + ')' }, fxArt), FLIGHT_MS + 200)
       const turn = svg('g', {}, g)
       bee(turn)
-      flights.push({ g, turn, a, b0: b, to: toKey, t0: api.now(), ph: (hash(fromKey + toKey) % 600) / 100 })
+      flights.push({ g, turn, a, from: fromKey, to: toKey, t0: api.now(), ph: (hash(fromKey + toKey) % 600) / 100 })
       if (!raf) raf = requestAnimationFrame(flyStep)
     },
     got(key) {

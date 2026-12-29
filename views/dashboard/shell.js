@@ -3,9 +3,9 @@
 // timing (flights, a leaving member's 1.7 s) and when anything moves at all (hidden, resized, reduced motion).
 //
 // What goes between the page and the backend (backend/dashboard.js):
-//   to it:   { type: 'hello', room (the picked one, or null) } on connecting and when shown again; { type: 'team', room }; { type: 'view', key };
+//   to it:   { type: 'hello', room (the picked one, or null), shown (the one on show, or null) } on connecting and when shown again; { type: 'team', room }; { type: 'view', key };
 //            and asked for an answer, { type: 'show', room, name }: that member's tab, in this window
-//   from it: { type: 'dash', view, teams, room, team, sends }, whole every time; { type: 'hidden' }, for the panel behind
+//   from it: { type: 'dash', now (its clock), view, teams, room, team, sends }, whole every time; { type: 'hidden' }, for the panel behind
 //            another tab: the browser does not tell the page that
 //
 // A scene is `createView(root, { svg, reduced(), now() })` with build(model), layout(model), status(model, key), team(model),
@@ -117,6 +117,8 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
   let size = { w: 0, h: 0 }
   let refusal = ''
   let refusalTimer = null
+  /** The backend's clock less this computer's: the page may be another computer's than the times it is told. */
+  let ahead = 0
   let loadError = ''
   let teamSel = null
   let teamOpts = null
@@ -134,9 +136,10 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
     }, ms)
     flights.add(t)
   }
+  const wall = () => clock.wall() + ahead
   const tell = (message) => link.post(message).catch((e) => refuse(words(e)))
   const remodel = () => {
-    model = toModel(snap, new Map([...leaving].map(([k, v]) => [k, v.row])), clock.wall())
+    model = toModel(snap, new Map([...leaving].map(([k, v]) => [k, v.row])), wall())
   }
 
   // ---- the page ----
@@ -450,8 +453,12 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
       teamSel.setAttribute('aria-label', 'Team')
       const made = teamSel
       made.addEventListener('change', () => {
-        room = chosen = Number(made.value)
-        void tell({ type: 'team', room })
+        const was = { room, chosen }
+        const mine = (room = chosen = Number(made.value))
+        link.post({ type: 'team', room: mine }).catch((e) => {
+          if (chosen === mine) ({ room, chosen } = was)
+          refuse(words(e))
+        })
       })
     }
     const opts = teams.map((t) => [String(t.room), teamOption(t)])
@@ -475,7 +482,7 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
     for (const k of ['chip', 'teamBox', 'needs', 'wait', 'time', 'lastBox']) h[k].hidden = !hasTeam()
     if (hasTeam()) {
       renderTeam()
-      const t = hudText({ model, team: snap, now: clock.now(), wall: clock.wall(), last, dropped: pacer.dropped, overflow })
+      const t = hudText({ model, team: snap, now: clock.now(), wall: wall(), last, dropped: pacer.dropped, overflow })
       h.chip.textContent = t.chip
       h.chip.className = `chip ${model.state}`
       for (const k of ['needs', 'wait', 'time', 'more']) setText(h[k], t[k])
@@ -524,8 +531,12 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
 
   // ---- the backend's messages, and when the page is seen ----
   function onDash(m) {
+    const listed = Array.isArray(m.teams) ? m.teams.filter(isObj) : []
+    // The backend shows the picked team whenever there is one: a push of another was on its way before it heard of the pick.
+    if (m.room !== chosen && listed.some((t) => t.room === chosen)) return
     heard = true
-    teams = Array.isArray(m.teams) ? m.teams.filter(isObj) : []
+    teams = listed
+    if (Number.isFinite(m.now)) ahead = m.now - clock.wall()
     room = m.room ?? null
     applyTeam(isObj(m.team) ? m.team : null, m.sends)
     // The kept pick is followed only when it moved since the last push: a push already on its way does not undo a switch made
@@ -548,7 +559,7 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
   }
   const hello = () => {
     feed.baseline()
-    void tell({ type: 'hello', room: chosen })
+    void tell({ type: 'hello', room: chosen, shown: room })
   }
   function visibility() {
     if (isShown() === shown) return

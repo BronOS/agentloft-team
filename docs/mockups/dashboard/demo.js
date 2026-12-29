@@ -22,7 +22,7 @@ const old = { room: 1, project: 'p', title: 'Webhook retries', started: Date.now
 const said = (text) => ($('.said').textContent = text)
 
 const dash = dashboard({
-  now: () => performance.now(),
+  now: () => Date.now(),
   after: (ms, run) => {
     const t = setTimeout(run, ms)
     return () => clearTimeout(t)

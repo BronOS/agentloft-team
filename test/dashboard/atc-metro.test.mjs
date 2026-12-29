@@ -460,3 +460,104 @@ test('Metro map: a hire draws its line in; a build draws none (nothing animates 
     v.done()
   }
 })
+
+test('Air traffic: a radio call in the air outlives another member\'s change of state, a hire and a star; paused, it goes', T, () => {
+  const v = mount(A, { w: 1400, h: 233 })
+  try {
+    let m = model(crewOf(4))
+    v.show(m)
+    v.view.fly(m.crew[1].key, m.crew[2].key)
+    const calls = () => v.root.querySelectorAll('.radio, .radio-link')
+    const first = calls()
+    assert.equal(first.length, 2, 'the ripple at the sender and the line')
+    m = { ...m, crew: m.crew.map((c, i) => (i === 4 ? { ...c, status: 'idle' } : c)) }
+    v.view.status(m, m.crew[4].key)
+    m = { ...m, crew: [...m.crew, { key: 'new#9', name: 'new', status: 'starting', lead: false, stars: 0, ageMs: 0 }] }
+    v.view.layout(m)
+    v.view.star({ ...m, crew: m.crew.map((c, i) => (i === 1 ? { ...c, stars: 1 } : c)) }, m.crew[1].key)
+    assert.ok(first.every((e, i) => calls()[i] === e), 'the same elements: one put in again would start its animation again')
+    v.env.clock.advance(700)
+    assert.equal(calls().length, 3, 'and it reaches the receiver')
+    v.view.team({ ...m, state: 'paused' })
+    assert.equal(calls().length, 0)
+  } finally {
+    v.done()
+  }
+})
+
+test('Air traffic with nothing moving: after a leave and a hire every plane is at the spot a new build gives it', T, () => {
+  const c = (name, i, over = {}) => ({ key: name, name, status: 'waiting', lead: i === 0, stars: 0, ageMs: 1, ...over })
+  const spots = (v) => v.root.querySelectorAll('.plane').map((p) => p.children[1].getAttribute('transform'))
+  for (const paused of [false, true]) {
+    const v = mount(A, { w: 1400, h: 233, reduced: !paused })
+    const w = { state: paused ? 'paused' : 'live' }
+    try {
+      v.show(model(['lead', 'a', 'b'].map((n, i) => c(n, i)), w))
+      v.view.layout(model(['lead', 'b'].map((n, i) => c(n, i)), w))
+      const last = model(['lead', 'b', 'c'].map((n, i) => c(n, i)), w)
+      v.view.layout(last)
+      const got = spots(v)
+      assert.equal(new Set(got).size, 3, 'no plane on another: ' + got.join(' | '))
+      v.view.build(last)
+      assert.deepEqual(got, spots(v))
+    } finally {
+      v.done()
+    }
+  }
+})
+
+test('Air traffic: planes a pause caught in the air stay there through a star', T, () => {
+  const v = mount(A, { w: 1400, h: 233 })
+  try {
+    let m = model(crewOf(3))
+    v.show(m)
+    v.env.clock.advance(700)
+    m = { ...m, state: 'paused' }
+    v.view.team(m)
+    const spots = () => v.root.querySelectorAll('.plane').map((p) => p.children[1].getAttribute('transform'))
+    const held = spots()
+    v.view.layout({ ...m, crew: m.crew.map((c) => ({ ...c, stars: c.stars + 1 })) })
+    assert.deepEqual(spots(), held)
+  } finally {
+    v.done()
+  }
+})
+
+test('Metro map: trains waiting for the person go with their platform after a hire or another\'s change, also in reduced motion', T, () => {
+  for (const reduced of [false, true]) {
+    const v = mount(MT, { w: 1400, h: 233, reduced })
+    try {
+      const c = (name, status = 'waiting') => ({ key: name, name, status, lead: name === 'lead', stars: 0, ageMs: 1 })
+      const spots = () => v.root.querySelectorAll('.train').map((t) => t.children[0].getAttribute('transform'))
+      v.show(model([c('lead', 'idle'), c('a'), c('b'), c('d', 'needs-permission')]))
+      v.env.clock.advance(20_000)
+      const more = model([c('lead', 'idle'), c('b'), c('d', 'needs-permission'), ...['e', 'f', 'g', 'h', 'i', 'j'].map((n) => c(n, 'idle'))])
+      v.view.layout(more)
+      v.env.clock.advance(20_000)
+      const got = spots()
+      v.view.build(more)
+      assert.deepEqual(got, spots(), 'reduced ' + reduced)
+    } finally {
+      v.done()
+    }
+  }
+})
+
+test('Metro map: the train of one who left fades, and a redraw meanwhile does not begin the fade again', T, () => {
+  const v = mount(MT, { w: 1400, h: 233 })
+  try {
+    let m = model(crewOf(3))
+    v.show(m)
+    m = { ...m, crew: m.crew.map((c, i) => (i === 1 ? { ...c, status: 'left' } : c)) }
+    v.view.status(m, m.crew[1].key)
+    const delay = () => parseFloat(v.root.querySelectorAll('.train')[1].style.animationDelay || 'NaN')
+    assert.equal(delay(), 0)
+    v.env.clock.advance(500)
+    m = { ...m, crew: m.crew.map((c, i) => (i === 2 ? { ...c, status: 'idle' } : c)) }
+    v.view.status(m, m.crew[2].key)
+    assert.equal(delay(), -500)
+    assert.match(css, /svg\.metro \.train\.st-left \{[^}]*animation: metro-gone 1s/)
+  } finally {
+    v.done()
+  }
+})
