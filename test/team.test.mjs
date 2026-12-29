@@ -8,7 +8,7 @@ const refused = (r, words) => {
   assert.equal(r.code, 1, r.stdout)
   assert.match(r.stdout, words)
 }
-const fine = (r) => assert.equal(r.code, 0, r.stdout)
+const fine = (r) => (assert.equal(r.code, 0, r.stdout), r.stdout)
 
 test('start makes a room, prints the join command, and gives a new one when it was not used', async () => {
   const w = world()
@@ -64,7 +64,7 @@ test('a hire that cannot be opens no tab', async () => {
     [['hire', 'a'], 'x', /which agent/],
     [['hire', 'a', '--agent', 'codex'], 'x', /cannot start now/],
     [['hire', 'a', '--agent', 'gpt'], 'x', /no agent named gpt/],
-    [['hire', 'a', '--agent', 'claude', '--cwd', '/x'], 'x', /unknown option --cwd/],
+    [['hire', 'a', '--agent', 'claude', '--env', 'A=1'], 'x', /unknown option --env/],
     [['hire', 'lead', '--agent', 'claude'], 'x', /has had a member/],
   ]
   for (const [argv, stdin, words] of cases) refused(await w.as(1, argv, { stdin }), words)
@@ -282,4 +282,40 @@ test('a joined emoji is no hidden character', async () => {
   const w = world()
   await w.begin()
   fine(await w.hire('a', 'Hi \u{1f469}\u200d\u{1f4bb}.'))
+})
+
+test('a coordinator takes a member out; a tab the person typed in stays; its name stays taken', async () => {
+  const w = world()
+  await w.begin()
+  await w.hire('dev-bob')
+  await w.hire('dev-eve')
+  await w.hire('second', 'Go.', '--coordinator')
+  refused(await w.as(w.tab('dev-bob'), ['fire', 'dev-eve']), /only a coordinator/)
+  refused(await w.lead('fire'), /name the member/)
+  refused(await w.lead('fire', 'nobody'), /no member/)
+  refused(await w.lead('fire', 'lead'), /yourself/)
+  refused(await w.as(w.tab('second'), ['fire', 'lead']), /joined by itself/)
+  assert.match(fine(await w.lead('fire', 'dev-bob')), /its tab is closed/)
+  const eve = w.tab('dev-eve')
+  w.typedIn.push(eve)
+  assert.match(fine(await w.as(w.tab('second'), ['fire', 'dev-eve'])), new RegExp(`tab #${eve} stays open`))
+  assert.equal(w.team().members['dev-eve'].firedBy, 'second')
+  assert.match((await w.lead('list')).stdout, /dev-bob .*gone/)
+  refused(await w.hire('dev-bob'), /pick another/)
+})
+
+test('a member starts in its folder and mode, and an older agentloft is not asked for either', async () => {
+  const w = world()
+  await w.begin()
+  fine(await w.hire('dev-bob', 'Go.', '--cwd', 'wt/bob', '--mode', 'code'))
+  assert.deepEqual(w.opened[0], { name: 'dev-bob', cwd: 'wt/bob', mode: 'code' })
+  fine(await w.lead('export'))
+  const bob = JSON.parse(w.files.get([...w.files.keys()].find((p) => p.endsWith('team.json')))).members[1]
+  assert.deepEqual([bob.cwd, bob.mode], ['wt/bob', 'code'])
+  w.host.newer = false
+  refused(await w.hire('dev-eve', 'Go.', '--cwd', 'wt/eve'), /0\.5 or later/)
+  refused(await w.hire('dev-eve', 'Go.', '--mode', 'code'), /0\.5 or later/)
+  refused(await w.lead('fire', 'dev-bob'), /0\.5 or later/)
+  fine(await w.hire('dev-eve'))
+  assert.equal(w.opened.length, 2)
 })

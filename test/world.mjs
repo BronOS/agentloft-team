@@ -8,7 +8,7 @@ const sorted = (v) => JSON.parse(JSON.stringify(v), (_, x) => (x && typeof x ===
 
 export function world() {
   const w = {
-    at: Date.UTC(2026, 11, 29, 12, 0), rooms: [], teams: new Map(), kickoffs: new Map(), typed: [], told: [], files: new Map(),
+    at: Date.UTC(2026, 11, 29, 12, 0), rooms: [], teams: new Map(), kickoffs: new Map(), typed: [], typedIn: [], opened: [], told: [], files: new Map(),
     folder: '/exports', outcome: { outcome: 'delivered' }, deliver: 'sent', docs: {}, log: [], failWrite: null,
     agents: [{ terminal: 1, agent: 'claude', model: 'opus', isolated: false, status: 'busy' }],
   }
@@ -31,9 +31,17 @@ export function world() {
       if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('a member’s name is lowercase letters')
       return `aloft room join ${name}-code`
     },
-    hire: async (id, { name, coordinator, agent }) => {
+    newer: true,
+    remove: async (id, name) => {
+      const m = room(id).members.find((x) => x.name === name)
+      if (!m.opened) throw new Error('that member joined by itself: the person takes it out')
+      room(id).members = room(id).members.filter((x) => x !== m)
+      return !w.typedIn.includes(m.terminal)
+    },
+    hire: async (id, { name, coordinator, agent, cwd, mode }) => {
+      w.opened.push({ name, cwd, mode })
       const terminal = next++
-      room(id).members.push({ name, coordinator, terminal, unread: 0 })
+      room(id).members.push({ name, coordinator, terminal, unread: 0, opened: true })
       w.agents.push({ terminal, agent, isolated: false, status: 'waiting' })
       return terminal
     },

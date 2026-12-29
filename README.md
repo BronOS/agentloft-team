@@ -8,8 +8,7 @@ Install it as any plugin: Settings › Plugins, from a git tag, or from a folder
 folder in Settings › Plugins › Team, and ask an agent to lead a team. The commands are in `skills/team/SKILL.md`; why it
 is as it is, in `docs/design.md`.
 
-Not there yet: taking a member out, starting one in a worktree, and Claude's Code Mode for one. They need changes in
-agentloft (`docs/design.md`, "What it needs from core").
+Taking a member out, starting one in a worktree and Claude's Code Mode need agentloft 0.5.
 
 ## Tests
 

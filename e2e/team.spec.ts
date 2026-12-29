@@ -44,10 +44,10 @@ async function begin() {
   expect(joined.code, joined.out).toBe(0)
 }
 
-async function hire(name: string, kickoff: string) {
+async function hire(name: string, kickoff: string, more = '') {
   const file = join(daemon.home, `${name}.md`)
   writeFileSync(file, kickoff)
-  const hired = await as(lead, `aloft --stdin team hire ${name} --agent qa < ${file}`)
+  const hired = await as(lead, `aloft --stdin team hire ${name} --agent qa ${more} < ${file}`)
   expect(hired.code, hired.out).toBe(0)
   return (await sync(owner)).rooms[0]!.members.find((m) => m.name === name)!.terminal
 }
@@ -116,4 +116,22 @@ test('a room the person ended, after a restart of the daemon, is still exported 
   const dirs = readdirSync(exports)
   expect(dirs, 'a second export writes over nothing').toHaveLength(2)
   expect(JSON.parse(readFileSync(join(exports, dirs[0]!, 'team.json'), 'utf8')).marks).toMatchObject([{ label: 'half way' }])
+})
+
+test('a member in a worktree is let go: its tab closes, but not one the person typed in', async () => {
+  await begin()
+  const { folder } = (await sync(owner)).projects.find((p) => p.id === project)!
+  mkdirSync(join(folder!, 'wt/bob'), { recursive: true })
+  const bob = await hire('dev-bob', 'Wait.', '--cwd wt/bob')
+  const eve = await hire('dev-eve', 'Wait.')
+  expect((await as(eve, 'pwd')).out.trim(), 'the project’s folder without --cwd').not.toContain('wt/bob')
+  const no = await as(lead, `aloft --stdin team hire dev-kim --agent qa --cwd ../.. < ${join(daemon.home, 'dev-bob.md')}`)
+  expect([no.code, no.out]).toEqual([1, expect.stringContaining('not a folder in the project')])
+  const fired = await as(lead, 'aloft team fire dev-bob')
+  expect([fired.code, fired.out]).toEqual([0, 'dev-bob is out of the team; its tab is closed\n'])
+  expect((await as(lead, 'aloft team fire dev-eve')).out).toContain('stays open')
+  const { tabs, rooms } = await sync(owner)
+  expect(tabs.map((t) => t.terminal)).not.toContain(bob)
+  expect(tabs.map((t) => t.terminal)).toContain(eve)
+  expect(rooms[0]!.members.map((m) => m.name)).toEqual(['lead'])
 })

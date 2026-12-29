@@ -39,8 +39,11 @@ export default definePlugin({
       rooms: (project: ProjectId) => ctx.rooms.list({ project }),
       create: (project: ProjectId, title: string) => ctx.rooms.create({ project, title }),
       invite: async (room: RoomId, name: string) => (await ctx.rooms.invite(room, { name, coordinator: true })).command,
-      hire: async (room: RoomId, how: { agent: string; name: string; coordinator: boolean; model?: string; effort?: string }) =>
+      hire: async (room: RoomId, how: { agent: string; name: string; coordinator: boolean; model?: string; effort?: string; cwd?: string; mode?: string }) =>
         (await ctx.rooms.open(room, how)).terminal,
+      // Before 0.5 there was no `remove`, and `open` did not know `cwd` and `mode`.
+      newer: typeof ctx.rooms.remove === 'function',
+      remove: async (room: RoomId, name: string) => (await ctx.rooms.remove(room, name, { close: true })).closed,
       send: async (terminal: TerminalId, text: string) => {
         const handle = await ctx.agents.send(terminal, text)
         sends.set(handle.id, handle)

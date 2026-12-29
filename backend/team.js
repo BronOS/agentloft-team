@@ -7,12 +7,15 @@ import { kickoffText, line, oneLine, parse, prompt, Refusal } from './text.js'
 export const MAX_MARKS = 200
 export const MAX_STARS = 200
 const MAX_SESSIONS = 20
+const NEWER = 'agentloft 0.5 or later: update it first'
 /** How long `hire` looks for its kickoff's outcome: a refusal comes at once. */
 const KICKOFF_CHECK_MS = 2000
 
 export const USAGE = [
   'aloft team start "<title>" [--as <name>]          make a team; then run the join command it prints',
-  'aloft --stdin team hire <name> --agent <id> [--model <id>] [--effort <id>] [--coordinator] < kickoff.md',
+  'aloft --stdin team hire <name> --agent <id> [--model <id>] [--effort <id>] [--coordinator]',
+  '      [--cwd <folder in the project>] [--mode code] < kickoff.md',
+  'aloft team fire <name>                            take a member out, and close its tab unless the person typed there',
   'aloft team kickoff <name>                         send a kickoff again that never arrived (--stdin: another text)',
   'aloft team list [--json]                          the members, past ones too',
   'aloft team session <id>                           record your own session id',
@@ -28,6 +31,7 @@ const ok = (text) => ({ stdout: `${text}\n`, code: 0 })
 /**
  * Answers one call, `{ argv, stdin, from, signal }`, with `{ stdout, code }`. `host` is
  * `{ rooms(project), create(project, title), invite(room, name), hire(room, options) -> terminal, send(terminal, text),
+ * newer (this agentloft can remove a member and knows `cwd` and `mode`), remove(room, name) -> whether its tab closed,
  * outcome(send, ms), tell(room, name, text) -> 'sent' | 'held' | 'full', end(room), drop(room), log(room, after),
  * docs(room), doc(room, path), kinds(), agents(project), folder(), exists(name), write(path, text) (makes the folders on the way),
  * teams: { all(), save(team), forget(room) }, kickoffs: { of(room), save(room, name, text) }, alone(run), now() }`.
@@ -61,7 +65,7 @@ function work(host, { argv, stdin, from, signal }) {
     case 'start':
       return start(host, me, parse(rest, ['as']))
     case 'hire':
-      return hire(host, me, parse(rest, ['agent', 'model', 'effort'], ['coordinator']), stdin)
+      return hire(host, me, parse(rest, ['agent', 'model', 'effort', 'cwd', 'mode'], ['coordinator']), stdin)
     case 'kickoff':
       return resend(host, me, parse(rest), stdin)
     case 'list':
@@ -77,7 +81,7 @@ function work(host, { argv, stdin, from, signal }) {
     case 'end':
       return end(host, me, parse(rest, [], ['no-export']), signal)
     case 'fire':
-      throw new Refusal('agentloft has no way yet for a plugin to take a member out: the person removes it in the room (its row’s menu) and closes its tab')
+      return fire(host, me, parse(rest))
     default:
       throw new Refusal(`no such subcommand: ${oneLine(sub)}\n\n${USAGE}`)
   }
@@ -174,6 +178,8 @@ async function hire(host, me, { words, opts }, stdin) {
   if (!name) throw new Refusal(`name the member\n\n${USAGE}`)
   none(extra)
   if (!opts.agent) throw new Refusal('say which agent: --agent claude, --agent codex')
+  // An older agentloft would start it in another folder, or without the mode, and not say so.
+  if ((opts.cwd !== undefined || opts.mode !== undefined) && !host.newer) throw new Refusal(`--cwd and --mode need ${NEWER}`)
   const { team, name: by } = await leading(host, me)
   if (team.members[name]) throw new Refusal(`this team has had a member named ${oneLine(name)}: a name stays one member’s, so pick another`)
   const kickoff = kickoffText(stdin)
@@ -182,7 +188,7 @@ async function hire(host, me, { words, opts }, stdin) {
   const kind = kinds.find((k) => k.id === opts.agent)
   if (!kind) throw new Refusal(`no agent named ${oneLine(opts.agent)} (there are: ${kinds.map((k) => k.id).join(', ')})`)
   if (kind.state !== 'ready') throw new Refusal(`${kind.label} cannot start now (${kind.state}${kind.note ? `: ${kind.note}` : ''})`)
-  const how = { agent: opts.agent, name, coordinator: !!opts.coordinator, model: opts.model, effort: opts.effort }
+  const how = { agent: opts.agent, name, coordinator: !!opts.coordinator, model: opts.model, effort: opts.effort, cwd: opts.cwd, mode: opts.mode }
   // Each step is kept before the next: whatever stops this halfway, `kickoff` can send what was not sent.
   await host.kickoffs.save(team.room, name, kickoff)
   const terminal = await host.hire(team.room, how)
@@ -246,6 +252,22 @@ export function settled(host, outcome) {
       return
     }
   })
+}
+
+/** Takes out a member this team hired; agentloft keeps the tab of one the person typed to. */
+async function fire(host, me, { words }) {
+  const [name, ...extra] = words
+  if (!name) throw new Refusal('name the member to take out')
+  none(extra)
+  if (!host.newer) throw new Refusal(`taking a member out needs ${NEWER} (until then the person removes it in the room, by its row’s menu, and closes its tab)`)
+  const { room, team, name: by } = await leading(host, me)
+  if (name === by) throw new Refusal('you cannot take yourself out: aloft room leave')
+  if (!room.members.some((m) => m.name === name)) throw new Refusal(`no member named ${oneLine(name)} is in the team now`)
+  const closed = await host.remove(team.room, name)
+  Object.assign(team.members[name], { gone: host.now(), firedBy: by })
+  await host.teams.save(team)
+  const tab = closed ? 'its tab is closed' : `its tab #${team.members[name].terminal} stays open: the person typed there or moved it, so it is theirs to close`
+  return ok(`${name} is out of the team; ${tab}`)
 }
 
 async function list(host, me, { words, opts }) {

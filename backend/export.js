@@ -75,10 +75,13 @@ export function record(team, now) {
       agent: m.agent,
       model: m.model,
       effort: m.effort,
+      cwd: m.cwd,
+      mode: m.mode,
       tab: m.terminal,
       joined: iso(m.at),
       // When the plugin first saw it gone, at the next command: not the moment it left.
       seenGone: iso(m.gone),
+      firedBy: m.firedBy,
       kickoff: m.kickoff,
       sessions: m.sessions,
     })),
