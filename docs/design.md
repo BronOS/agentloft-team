@@ -71,13 +71,15 @@ After the `inbox` branch is merged: it changes the same plugin API files.
 1. This design, approved.
 2. The plugin without `fire`, its tests with a stand-in for `ctx`, then against a test daemon with the stand-in agent.
 3. Core's three changes, after `inbox` is merged; then `fire`, `--cwd` and `--env`.
-4. `team-lead` and `team-member` for agentloft: `aloft` in place of `ccc`, and the rules about cc-cockpit's faults out.
-   cc-cockpit's copies stay until Oleg stops using it for teams.
-5. A small real team as the try-out.
+4. Done: `team-lead` and `team-member` each have an `agentloft.md` with what differs there; they stay one skill for both
+   apps, so that a change of the flow is made once.
+5. Done on 2026-12-29: a try-out with two Claude members on agentloft 0.4.0. Not tried with real agents: Codex members,
+   a kickoff sent again, stars, a big team, developers in worktrees.
 
-## To check while building
+## Found out, and still to check
 
-- That the lead hears of messages at its turn's end while Oleg works in its tab. If so, `team-wait` goes.
-- What a Codex member can give as its session id, and what works out its cost: `plan-cost` reads Claude's only.
-- Whether an update of the plugin ends its open rooms, as turning it off does.
-- That a big team's export fits in the 30 s a command has: a log of 5,000 messages is 50 calls.
+- The lead hears of messages at its turn's end, so it needs no waiting script.
+- A room the person ended, its members' tabs closed with it, is exported by the lead afterwards.
+- To check: what a Codex member can give as its session id, and what works out its cost (`plan-cost` reads Claude's only).
+- To check: whether an update of the plugin ends its open rooms, as turning it off does.
+- To check: that a big team's export fits in the 30 s a command has: a log of 5,000 messages is 50 calls.
