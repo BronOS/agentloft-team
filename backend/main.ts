@@ -38,14 +38,6 @@ export default definePlugin({
         return mine
       },
       rooms: (project: ProjectId) => ctx.rooms.list({ project }),
-      // The first team of a project shows the dashboard: nobody would know of it. No team fails for want of it.
-      show: async (project: ProjectId) => {
-        try {
-          if (await opened(project)) await ctx.views.open({ ...panel(project), focus: 'none' })
-        } catch (e) {
-          ctx.log.warn(`the dashboard was not opened: ${e}`)
-        }
-      },
       create: (project: ProjectId, title: string) => ctx.rooms.create({ project, title }),
       invite: async (room: RoomId, name: string) => (await ctx.rooms.invite(room, { name, coordinator: true })).command,
       hire: async (room: RoomId, how: { agent: string; name: string; coordinator: boolean; model?: string; effort?: string; cwd?: string; mode?: string }) =>
@@ -107,16 +99,6 @@ export default definePlugin({
         },
       },
     }
-    const panel = (project: ProjectId) => ({ view: 'dashboard', host: 'zone', key: 'dashboard', project }) as const
-    /** Projects that had the dashboard opened once: from then on it is the person's to open and close. */
-    const OPENED = 'dashboard/opened'
-    const opened = async (project: ProjectId) => {
-      const kept = await value(OPENED)
-      const before = Array.isArray(kept) ? kept : []
-      if (before.includes(project)) return false
-      await store.set(OPENED, [...before, project])
-      return true
-    }
     const dash = dashboard({
       now: () => Date.now(),
       after: (ms: number, work: () => void) => {
@@ -140,10 +122,10 @@ export default definePlugin({
     ctx.agents.onSendOutcome((outcome) => void noted(outcome))
     ctx.commands.register('team', (call) => run(host, call))
     ctx.views.onMessage('dashboard', (message: Json, page: ViewInstance) => dash.message(message, page))
+    // agentloft places the panel itself where the plugin comes on, under the view's id as its key: this is the same one.
     ctx.actions.on('show', async (_target, from) => {
       if (from.principal.kind !== 'owner' || from.guest !== undefined || !from.project) return
-      await opened(from.project)
-      await ctx.views.open({ ...panel(from.project), focus: 'take' })
+      await ctx.views.open({ view: 'dashboard', host: 'zone', key: 'dashboard', project: from.project, focus: 'take' })
     })
     await ctx.views.watch('dashboard', dash.pages)
   },

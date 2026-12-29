@@ -15,14 +15,15 @@ Then choose the export folder in Settings › Plugins › Team, open a new agent
 yet), and ask its agent to lead a team. The commands are in `skills/team/SKILL.md`; why it
 is as it is, in `docs/design.md`.
 
-To watch a team at work there is the Team dashboard. With the first team of a project its
-button appears at the bottom of the window, marked “new”; once closed, “Show Team dashboard” in the
-command palette brings it back. It is a live panel at the bottom,
+To watch a team at work there is the Team dashboard. When you switch the plugin on, its button appears at the bottom of the
+window, marked “new” (before agentloft 0.6 it does not); “Show Team dashboard” in the command palette opens it too. It is a live
+panel at the bottom,
 with five views to pick from (Air traffic, Metro map, Starship, Aquarium, Greenhouse): who is in the team, what each agent is
-doing, who writes to whom, and stars. A click on a member shows its tab. To see it without agentloft, open
+doing, who writes to whom, and stars. A click on a member shows its tab, and the
+member whose tab you have open is marked. To see it without agentloft, open
 `docs/mockups/dashboard/index.html` in a browser: the same page with a made-up team.
 
-Taking a member out, starting one in a worktree and Claude's Code Mode need agentloft 0.5.
+Taking a member out, starting one in a worktree and Claude's Code Mode need agentloft 0.5; the mark on the open tab needs 0.6.
 
 ## Tests
 

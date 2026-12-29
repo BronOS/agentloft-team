@@ -60,6 +60,13 @@ body { overflow: hidden; }
 .lbl.ls-left .l-name { text-decoration: line-through; }
 .glyph { font-family: var(--al-font-ui); font-weight: 700; pointer-events: none; }
 
+/* ---- the member whose tab this window shows (shell.js markShown): its plate's border takes the theme's accent, and its name
+   a line under it, for a colour alone says nothing. !important: a scene's own colour by state must not hide it. ---- */
+.view-root [data-shown] :is(.plate, .strip-bg, .tag-plate) { stroke: var(--al-accent) !important; stroke-width: 2 !important; stroke-dasharray: none !important; vector-effect: non-scaling-stroke; }
+.view-root [data-shown] :is(.l-name > tspan:first-child, .strip-name, .call-name) { text-decoration: underline; text-underline-offset: 2px; }
+/* a row is too low for a line under the name: a bar at its start, as in the room's list */
+.view-root .r-row[data-shown] { border-color: var(--al-accent); border-left-width: 5px; margin-left: 0; padding-left: 2.5px; }
+
 /* ---- the compact roster: shape, name, word per row, beside a smaller scene; fixed dark colours like the scenes.
    Rows are 13 px with the border inside (ROSTER.rowPx in scenes/common.js), columns 198 px (ROSTER.colPx). ---- */
 .dash-roster { box-sizing: border-box; flex: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--roster-rows, 8), 13px); grid-template-columns: repeat(var(--roster-cols, 1), 198px); width: calc(var(--roster-cols, 1) * 198px); align-content: start; overflow: hidden; background: #0b0d17; border-right: 1px solid #2f3349; font: 10.5px/13px var(--al-font-ui); color: #e6e9f5; }

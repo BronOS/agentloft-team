@@ -9,7 +9,7 @@ const sorted = (v) => JSON.parse(JSON.stringify(v), (_, x) => (x && typeof x ===
 export function world() {
   const w = {
     at: Date.UTC(2026, 11, 29, 12, 0), rooms: [], teams: new Map(), kickoffs: new Map(), typed: [], typedIn: [], opened: [], told: [], files: new Map(),
-    folder: '/exports', outcome: { outcome: 'delivered' }, deliver: 'sent', docs: {}, log: [], failWrite: null, shown: [],
+    folder: '/exports', outcome: { outcome: 'delivered' }, deliver: 'sent', docs: {}, log: [], failWrite: null,
     agents: [{ terminal: 1, agent: 'claude', model: 'opus', isolated: false, status: 'busy' }],
   }
   let next = 10
@@ -27,7 +27,6 @@ export function world() {
       w.rooms.push({ id: next, title, ended: false, paused: false, members: [] })
       return next++
     },
-    show: async (project) => void w.shown.push(project),
     invite: async (_id, name) => {
       if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('a member’s name is lowercase letters')
       return `aloft room join ${name}-code`

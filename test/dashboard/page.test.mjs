@@ -20,7 +20,7 @@ const summary = (over = {}) => ({ room: 5, title: 'Run 8', paused: false, ended:
 const dash = (over = {}) => ({ type: 'dash', view: 'atc', teams: [summary()], room: 5, team: team(), sends: { upTo: 10, items: [] }, ...over })
 
 /** The page, started. `views` loads at once; any other waits in `loads`. */
-async function page({ reduced = false, views = M.VIEW_KEYS } = {}) {
+async function page({ reduced = false, views = M.VIEW_KEYS, older = false } = {}) {
   const env = D.install({ reduced })
   const root = env.document.createElement('div')
   root.id = 'root'
@@ -40,7 +40,8 @@ async function page({ reduced = false, views = M.VIEW_KEYS } = {}) {
     view: { post: async (m) => {
       if (p.refuse) throw new Error(p.refuse)
       p.posts.push(m)
-    }, request: (m) => (p.asked.push(m), p.answer(m)), onMessage: (f) => (hear = f), onReconnect: (f) => (again = f) },
+    }, request: (m) => (p.asked.push(m), p.answer(m)), onMessage: (f) => (hear = f), onReconnect: (f) => (again = f),
+      ...(older ? {} : { onShownTab: (f) => (p.tab = f) }) },
     load: (key) => (views.includes(key) ? Promise.resolve(scene(key)) : new Promise((done, fail) => (p.loads[key] = { done, fail }))),
     clock: { ...env.clock, wall: () => WALL },
     matchMedia: env.window.matchMedia,
@@ -387,6 +388,38 @@ paged('an exited member can still be shown; one that left, and an ended team’s
   await p.send(dash({ team: team({ ended: true }) }))
   draw(p, ['lead']).lead.part.click()
   assert.equal(p.asked.length, 1)
+})
+
+paged('the member whose tab the window shows is marked, on its label and its art, and nobody once it is another’s', {}, async (p) => {
+  const members = [lead({ terminal: 1 }), mem('ana', 'working', { terminal: 2 }), mem('bo', 'working', { terminal: 3 })]
+  await p.send(dash({ team: team({ members }) }))
+  const d = draw(p)
+  const marked = () => p.shell.els.viewRoot.querySelectorAll('[data-shown]').map((e) => e.getAttribute('data-member') ?? `${e.getAttribute('data-hit')}’s art`)
+  assert.deepEqual(marked(), [], 'the window has not said it')
+  p.tab(2)
+  assert.deepEqual(marked().slice(0, 2), ['ana', 'ana’s art'])
+  assert.equal(d.ana.label.getAttribute('aria-current'), 'true')
+  p.tab(3)
+  assert.deepEqual(marked(), ['bo', 'bo’s art'])
+  assert.equal(d.ana.label.getAttribute('aria-current'), null)
+  p.shell.els.viewRoot.replaceChildren()
+  draw(p)
+  assert.deepEqual(marked(), ['bo', 'bo’s art'], 'a scene drew it anew')
+  p.tab(9)
+  assert.deepEqual(marked(), [], 'no member’s tab')
+  p.tab(3)
+  p.tab(null)
+  assert.deepEqual(marked(), [])
+  p.tab(3)
+  await p.send(dash({ team: team({ members: members.slice(0, 2) }) }))
+  assert.deepEqual(marked(), [], 'one on its way out')
+})
+
+paged('an agentloft that does not say which tab is on show: no mark, and all else works', { older: true }, async (p) => {
+  await p.send(dash({ team: team({ members: [lead(), mem('ana')] }) }))
+  draw(p, ['ana']).ana.part.click()
+  assert.equal(p.asked.length, 1)
+  assert.equal(p.shell.els.viewRoot.querySelectorAll('[data-shown]').length, 0)
 })
 
 paged('a label drawn anew under the keyboard gets it back, and only when the redraw is what took it', {}, async (p) => {

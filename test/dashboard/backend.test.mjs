@@ -109,9 +109,9 @@ test('a page seen gets the team: hire order, states, models, a count of stars, a
     team: {
       room: 5, title: 'Run', started: 50, paused: false, ended: false, endedAt: null,
       members: [
-        { key: 'lead', name: 'lead', coordinator: true, status: 'working', stars: 0, hiredAt: 100, model: 'opus', effort: 'high' },
-        { key: 'ana', name: 'ana', coordinator: false, status: 'needs-permission', stars: 1, hiredAt: 200, model: 'sonnet', effort: 'high' },
-        { key: 'bo', name: 'bo', coordinator: false, status: 'waiting', stars: 0, hiredAt: 300, model: 'opus', effort: 'high' },
+        { key: 'lead', name: 'lead', coordinator: true, status: 'working', stars: 0, terminal: 1, hiredAt: 100, model: 'opus', effort: 'high' },
+        { key: 'ana', name: 'ana', coordinator: false, status: 'needs-permission', stars: 1, terminal: 2, hiredAt: 200, model: 'sonnet', effort: 'high' },
+        { key: 'bo', name: 'bo', coordinator: false, status: 'waiting', stars: 0, terminal: 3, hiredAt: 300, model: 'opus', effort: 'high' },
       ],
     },
     sends: { upTo: 1, lost: 0, items: [] },
@@ -388,6 +388,6 @@ test('no team at all: the page is told so', async () => {
 test('states: agentloft’s five have their own, anything else is unknown; an old record has every part it needs', () => {
   assert.deepEqual(['busy', 'waiting', 'needsYou', 'starting', 'exited', 'new-one', undefined, 'toString'].map(statusOf), ['working', 'waiting', 'needs-permission', 'starting', 'closed', 'unknown', 'unknown', 'unknown'])
   const old = teamState({ room: 1, title: 'Old', started: 1, members: { a: { terminal: 1 } }, stars: [], seenEnded: 9 }, { paused: false, ended: true, members: [] }, [])
-  assert.deepEqual([old.endedAt, old.members], [9, [{ key: 'a', name: 'a', coordinator: false, status: 'closed', stars: 0, hiredAt: null, model: null, effort: null }]])
+  assert.deepEqual([old.endedAt, old.members], [9, [{ key: 'a', name: 'a', coordinator: false, status: 'closed', stars: 0, terminal: null, hiredAt: null, model: null, effort: null }]])
   assert.equal(sendOf({ seq: 1, from: { kind: 'member', name: 'a' }, to: { kind: 'all' } }, ['a']), null, 'to nobody')
 })

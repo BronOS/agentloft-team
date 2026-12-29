@@ -31,7 +31,7 @@ const ok = (text) => ({ stdout: `${text}\n`, code: 0 })
 
 /**
  * Answers one call, `{ argv, stdin, from, signal }`, with `{ stdout, code }`. `host` is
- * `{ rooms(project), create(project, title), show(project) (the dashboard, the first time in a project), invite(room, name), hire(room, options) -> terminal, send(terminal, text),
+ * `{ rooms(project), create(project, title), invite(room, name), hire(room, options) -> terminal, send(terminal, text),
  * newer (this agentloft can remove a member and knows `cwd` and `mode`), remove(room, name) -> whether its tab closed,
  * outcome(send, ms), tell(room, name, text) -> 'sent' | 'held' | 'full', end(room), drop(room), log(room, after),
  * docs(room), doc(room, path), kinds(), agents(project), folder(), exists(name), write(path, text) (makes the folders on the way),
@@ -158,7 +158,6 @@ async function start(host, me, { words, opts }) {
     await host.drop(room)
     throw e
   }
-  await host.show(me.project)
   return ok(joining(`made the team "${title}"`, command, self))
 }
 

@@ -119,6 +119,7 @@ export function toModel(snap, leaving = new Map(), now = 0) {
       coordinator: m.coordinator === true,
       stars: starsOf(m),
       ageMs: num(m.hiredAt) === null ? null : Math.max(0, now - m.hiredAt),
+      terminal: num(m.terminal),
       runs: [m.model, m.effort].filter(isStr).join(', '),
     })),
   }

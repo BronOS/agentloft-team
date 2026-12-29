@@ -33,12 +33,12 @@ export function pick(teams, chosen, now) {
 /** A team as the page draws it, from its record, its room and the agents of the project. */
 export function teamState(record, room, agents) {
   const stars = (name) => record.stars.filter((s) => s.name === name).length
-  const one = (name, coordinator, status, agent) => {
+  const one = (name, coordinator, status, agent, terminal = null) => {
     const known = record.members[name]
     return {
       // A name is one member's for the team's whole life (team.js).
       key: name, name, coordinator, status, stars: stars(name),
-      hiredAt: known?.at ?? null, model: agent?.model ?? known?.model ?? null, effort: agent?.effort ?? known?.effort ?? null,
+      terminal, hiredAt: known?.at ?? null, model: agent?.model ?? known?.model ?? null, effort: agent?.effort ?? known?.effort ?? null,
     }
   }
   // Its room is empty once it has ended: the crew is then who was never gone.
@@ -46,7 +46,7 @@ export function teamState(record, room, agents) {
     ? Object.entries(record.members).filter(([, m]) => m.gone === undefined).map(([name, m]) => one(name, !!m.coordinator, 'closed'))
     : room.members.map((m) => {
       const agent = agents.find((a) => a.terminal === m.terminal)
-      return one(m.name, m.coordinator, statusOf(agent?.status), agent)
+      return one(m.name, m.coordinator, statusOf(agent?.status), agent, m.terminal)
     })
   members.sort((a, b) => (a.hiredAt ?? Infinity) - (b.hiredAt ?? Infinity) || 0)
   return { room: record.room, title: record.title, started: record.started, paused: room.paused, ended: room.ended, endedAt: record.ended ?? record.seenEnded ?? null, members }

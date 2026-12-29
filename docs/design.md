@@ -93,8 +93,8 @@ docs/mockups/dashboard/build.mjs` writes it again after a change.
 
 ## Rights
 
-`rooms`, `agents.read`, `agents.open`, `agents.send`, and writing to the export folder. `terminals.read` is for the dashboard's click alone:
-`terminals.reveal` needs it, and no narrower right does it.
+`rooms`, `agents.read`, `agents.open`, `agents.send`, and writing to the export folder. `terminals.read` is for the dashboard alone: a click on
+a member shows its tab, and the member whose tab the window shows is marked. No narrower right does either.
 
 ## What it needed from core
 
@@ -106,9 +106,15 @@ decides both rules: only a member this plugin opened, and never a tab the person
 
 ## How the dashboard is found
 
-With a project's first team its button comes on the bottom strip, marked as new; it covers nothing until it is clicked. Only once a
-project: one the person closed stays closed, and “Show Team dashboard” in the command palette brings it back. (Oleg, 2026-12-29:
+agentloft places it where the plugin comes on (from 0.6, its ADR 0072): a button on the bottom strip, marked as new, which covers
+nothing until it is clicked. One the person closed stays closed; “Show Team dashboard” in the command palette and Show on the
+plugin's page in Settings bring it back. The plugin never opens it by itself. On 0.5 only the palette has it. (Oleg, 2026-12-29:
 somebody who installs the plugin does not know that there is a panel.)
+
+The member whose tab the window shows has the accent colour around its name and a line under it, in every view; in the roster a
+bar at its row's start.
+The window tells the page which tab that is (`view.onShownTab`, from 0.6, its ADR 0073); the backend only says which terminal is
+whose. Without it there is no mark.
 
 ## Order of work
 

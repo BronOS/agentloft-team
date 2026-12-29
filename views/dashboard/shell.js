@@ -81,7 +81,7 @@ export function hudText({ model, team, wall, now, last, dropped, overflow }) {
 export const teamOption = (t) => [t.title || 'team', t.ended ? 'ended' : t.paused ? 'paused' : null].filter(Boolean).join(' · ')
 
 /**
- * The shell. env: { document, view (agentloft's: post, request, onMessage, onReconnect), load(key) -> a scene's module,
+ * The shell. env: { document, view (agentloft's: post, request, onMessage, onReconnect, and from 0.6 onShownTab), load(key) -> a scene's module,
  * clock: { now, wall, setTimeout, clearTimeout, setInterval, clearInterval }, matchMedia, ResizeObserver }.
  */
 export function createShell({ document: doc, view: link, load, clock, matchMedia, ResizeObserver }) {
@@ -122,6 +122,9 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
   let loadError = ''
   let teamSel = null
   let teamOpts = null
+
+  /** The terminal whose tab this window shows, or null; no window before agentloft 0.6 says it. */
+  let tabShown = null
 
   const hasTeam = () => snap !== null
   const inCrew = (key) => model.crew.some((c) => c.key === key)
@@ -214,6 +217,7 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
   }
   /** The members' labels take the keyboard (Tab, then Enter or Space) while they can be clicked, and say so. */
   function decorate() {
+    markShown()
     for (const e of viewRoot.querySelectorAll('[data-member]')) {
       const m = targetOf(e)
       const row = e.namespaceURI !== SVG_NS // a roster's row: its own title would win over the root's
@@ -229,6 +233,19 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
       } else if (e.hasAttribute('data-click')) {
         for (const a of ['tabindex', 'role', 'aria-label', 'data-click', ...(row ? ['title'] : [])]) e.removeAttribute(a)
       }
+    }
+  }
+  /** The member whose tab this window shows, as the room's pane marks it: on all that stands for it, drawn by dashboard.css. */
+  function markShown() {
+    const key = tabShown === null ? null : (model.crew.find((c) => c.terminal === tabShown && c.status !== 'left')?.key ?? null)
+    for (const e of viewRoot.querySelectorAll('[data-member], [data-hit]')) {
+      const label = e.hasAttribute('data-member')
+      const on = key !== null && e.getAttribute(label ? 'data-member' : 'data-hit') === key
+      if (on === e.hasAttribute('data-shown')) continue
+      if (on) {
+        e.setAttribute('data-shown', '')
+        if (label) e.setAttribute('aria-current', 'true')
+      } else for (const a of ['data-shown', 'aria-current']) e.removeAttribute(a)
     }
   }
   function refuse(text) {
@@ -586,6 +603,10 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
     start() {
       link.onMessage(onMessage)
       link.onReconnect(hello)
+      link.onShownTab?.((terminal) => {
+        tabShown = terminal
+        markShown()
+      })
       doc.addEventListener('visibilitychange', () => {
         const was = shown
         visibility()
@@ -601,6 +622,7 @@ export function createShell({ document: doc, view: link, load, clock, matchMedia
         if (next.w === size.w && next.h === size.h) return
         size = next
         if (size.w > 0 && size.h > 0) vc('resize', size.w, size.h)
+        decorate() // a scene may draw its members anew
         fitHud()
       }).observe(viewRoot)
       if (shown) tickTimer = clock.setInterval(render, 1000)

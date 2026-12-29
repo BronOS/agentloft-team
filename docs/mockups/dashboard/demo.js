@@ -35,7 +35,10 @@ const dash = dashboard({
     handler(agents)
     return () => (watching = null)
   },
-  reveal: async (terminal) => said(`agentloft would now show the tab of ${room.members.find((m) => m.terminal === terminal).name}.`),
+  reveal: async (terminal) => {
+    tabShown?.(terminal)
+    said(`agentloft would now show the tab of ${room.members.find((m) => m.terminal === terminal).name}.`)
+  },
   pick: { get: async () => asked.get('view') ?? localStorage.getItem('team-demo'), set: async (key) => localStorage.setItem('team-demo', key) },
   refusal: (text) => new Error(text),
   warn: (text) => console.warn(text),
@@ -145,7 +148,7 @@ function play() {
 }
 
 // ---- the page ----
-let hear
+let hear, tabShown
 const page = () => ({ instance: 'demo', shown, from: { principal: { kind: 'owner' }, project: 'p', client: 'demo' }, post: async (m) => hear(structuredClone(m)) })
 tellPages = () => dash.pages([page()])
 if (asked.get('scheme')) document.documentElement.dataset.scheme = asked.get('scheme')
@@ -154,7 +157,7 @@ if (asked.has('still')) acts.play()
 begin(Number($('#count').value))
 createShell({
   document,
-  view: { post: (m) => dash.message(m, page()), request: (m) => dash.message(m, page()), onMessage: (f) => (hear = f), onReconnect() {} },
+  view: { post: (m) => dash.message(m, page()), request: (m) => dash.message(m, page()), onMessage: (f) => (hear = f), onReconnect() {}, onShownTab: (f) => (tabShown = f) },
   load: async (key) => scenes[key],
   clock: {
     now: () => performance.now(), wall: () => Date.now(),
@@ -164,6 +167,7 @@ createShell({
   matchMedia: (q) => matchMedia(q),
   ResizeObserver,
 }).start()
+if (asked.has('shown')) tabShown(room.members.find((m) => m.name === asked.get('shown'))?.terminal ?? null)
 tellPages()
 $('.demo-bar').addEventListener('click', (e) => {
   const act = acts[e.target.dataset?.do]
